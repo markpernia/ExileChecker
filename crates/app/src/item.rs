@@ -51,7 +51,7 @@ fn label(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 160
         && s.chars().any(|c| c.is_ascii_alphabetic())
-        && !s.contains([':', '\t', '<', '>', '/', '\\'])
+        && !s.contains(['\t', '<', '>', '/', '\\'])
 }
 fn stat_line(s: &str) -> bool {
     s.starts_with(['+', '-'])
@@ -98,7 +98,7 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
         .map(str::trim)
         .filter(|s| !s.is_empty());
     let class = lines.next()?.strip_prefix("Item Class: ")?;
-    if !label(class) {
+    if !label(class) || class.contains(':') {
         return None;
     }
     let rarity = Rarity::parse(lines.next()?.strip_prefix("Rarity: ")?)?;

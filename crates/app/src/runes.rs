@@ -750,12 +750,18 @@ fn desktop_integration() {
             vec![
                 "5× Greater Exalted Orb".into(),
                 "Currency · Stackable Currency".into(),
+                "10 Ex each · 50 Ex total  ≈  0.25 Div".into(),
+                "1m ago · +2.5% pair · Test".into(),
             ],
             original,
         );
         assert!(game.overlay.visible());
         assert_eq!(GetForegroundWindow(), original);
         assert!(crate::overlay::displayed_labels()[0].contains("5× Greater Exalted Orb"));
+        assert!(crate::overlay::displayed_labels()[0].contains("50 Ex total"));
+        GetWindowRect(game.overlay.hwnd, &mut r);
+        assert!(r.bottom - r.top >= 112);
+        assert_eq!(origin.y + client.bottom - r.bottom, client.bottom / 10);
         // A lost focus event must invalidate both the capture and queued input.
         let cancel = Arc::new(AtomicBool::new(false));
         let (sender, result) = mpsc::channel();

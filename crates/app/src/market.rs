@@ -1,4 +1,7 @@
 //! A single-user, demand-driven cache of poe.ninja PoE2 exchange overviews.
+mod inspection;
+pub use inspection::Lookup;
+use inspection::{EXCHANGE, Listing, STASH, Trend};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -25,6 +28,8 @@ const TYPES: [&str; 6] = [
 ];
 const BASE: &str = "https://poe.ninja/poe2/api/economy";
 const MAX: usize = 2 * 1024 * 1024;
+const MAX_CACHE: usize = 8 * 1024 * 1024;
+const CACHE_FILE: &str = "prices-v2.json";
 type Result<T> = std::result::Result<T, &'static str>;
 
 pub fn now() -> u64 {
@@ -93,6 +98,10 @@ impl Default for Options {
 
 #[derive(Default, Serialize, Deserialize, Clone)]
 struct Entry {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    trends: BTreeMap<String, Trend>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    listings: Vec<Listing>,
     stamp: u64,
     ttl: u64,
     tag: Option<String>,
@@ -122,6 +131,9 @@ impl Cache {
             .or_else(|| self.index.leagues.first().map(String::as_str))
     }
     fn due(&self, options: &Options, time: u64) -> bool {
+        self.due_for(options, time, &TYPES)
+    }
+    fn due_for(&self, options: &Options, time: u64, kinds: &[&str]) -> bool {
         if !self.index.fresh(time) {
             return true;
         }
@@ -131,7 +143,7 @@ impl Cache {
         if !self.index.leagues.iter().any(|s| s == id) {
             return false;
         }
-        TYPES.iter().any(|k| {
+        kinds.iter().any(|k| {
             !self
                 .data
                 .get(id)
@@ -254,6 +266,8 @@ struct Line {
     id: String,
     #[serde(rename = "primaryValue")]
     value: Option<f64>,
+    #[serde(default)]
+    sparkline: Option<Trend>,
 }
 #[derive(Deserialize)]
 struct Core {
@@ -283,8 +297,11 @@ fn parse(body: &[u8], kind: &str) -> Result<Entry> {
             ..Entry::default()
         });
     }
+    if STASH.contains(&kind) {
+        return inspection::parse_stash(body);
+    }
     let raw: Overview = serde_json::from_slice(body).map_err(|_| "Invalid overview")?;
-    if !TYPES.contains(&kind)
+    if !EXCHANGE.contains(&kind)
         || raw.items.len() > 8192
         || raw.lines.len() > 8192
         || raw.core.primary.is_empty()
@@ -338,6 +355,9 @@ fn parse(body: &[u8], kind: &str) -> Result<Entry> {
         {
             continue;
         }
+        if let Some(trend) = line.sparkline.filter(Trend::valid) {
+            entry.trends.insert(name.to_owned(), trend);
+        }
         if entry
             .prices
             .insert(name.to_owned(), value * divine)
@@ -348,6 +368,7 @@ fn parse(body: &[u8], kind: &str) -> Result<Entry> {
     }
     for key in duplicates {
         entry.prices.remove(&key);
+        entry.trends.remove(&key);
     }
     if entry.prices.is_empty() && (!by_id.is_empty() || kind == "Currency") {
         return Err("No usable quotes");
@@ -386,8 +407,13 @@ fn update(
         return Ok(());
     }
     let mut request = if let Some(id) = league {
+        let route = if STASH.contains(&kind) {
+            "stash/current/item"
+        } else {
+            "exchange/current"
+        };
         agent
-            .get(format!("{BASE}/exchange/current/overview"))
+            .get(format!("{BASE}/{route}/overview"))
             .query("league", id)
             .query("type", kind)
     } else {
@@ -422,7 +448,9 @@ fn update(
                 .read_to_vec()
                 .map_err(|_| "Invalid response body")?;
             let parsed = parse(&bytes, kind)?;
-            if parsed.prices.is_empty() && !entry.prices.is_empty() {
+            if (parsed.prices.is_empty() && !entry.prices.is_empty())
+                || (parsed.listings.is_empty() && !entry.listings.is_empty())
+            {
                 return Err("Empty category");
             }
             *entry = parsed;
@@ -435,7 +463,13 @@ fn update(
     entry.stamp = t;
     Ok(())
 }
-fn sync(cache: &mut Cache, options: &Options, cancel: &AtomicBool, delay: &mut u64) -> Result<()> {
+fn sync(
+    cache: &mut Cache,
+    options: &Options,
+    cancel: &AtomicBool,
+    delay: &mut u64,
+    kinds: &[&str],
+) -> Result<()> {
     let agent = agent();
     if cancel.load(Ordering::Acquire) {
         return Err("Cancelled");
@@ -450,7 +484,7 @@ fn sync(cache: &mut Cache, options: &Options, cancel: &AtomicBool, delay: &mut u
         .retain(|name, _| cache.index.leagues.contains(name) || name == &id);
     let data = cache.data.entry(id.clone()).or_default();
     let mut problem = None;
-    for kind in TYPES {
+    for &kind in kinds {
         if cancel.load(Ordering::Acquire) {
             return Err("Cancelled");
         }
@@ -471,15 +505,22 @@ fn sync(cache: &mut Cache, options: &Options, cancel: &AtomicBool, delay: &mut u
 }
 
 fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
-    crate::settings::bounded_read(path, MAX)
-        .ok()
-        .and_then(|data| serde_json::from_slice(&data).ok())
-        .unwrap_or_default()
+    crate::settings::bounded_read(
+        path,
+        if path.ends_with(CACHE_FILE) {
+            MAX_CACHE
+        } else {
+            MAX
+        },
+    )
+    .ok()
+    .and_then(|data| serde_json::from_slice(&data).ok())
+    .unwrap_or_default()
 }
 fn store(path: &Path, data: &impl Serialize) -> io::Result<()> {
     let tmp = path.with_extension("tmp");
     let bytes = serde_json::to_vec(data)?;
-    if bytes.len() > MAX {
+    if bytes.len() > MAX_CACHE {
         return Err(io::Error::other("Price cache too large"));
     }
     fs::create_dir_all(path.parent().unwrap())?;
@@ -506,6 +547,7 @@ pub struct Market {
     cache: Cache,
     pub options: Options,
     worker: Option<Worker>,
+    queued: Option<(isize, Vec<&'static str>)>,
     retry: u64,
     failures: u32,
     error: Option<&'static str>,
@@ -516,11 +558,21 @@ impl Market {
         if options.league.as_ref().is_some_and(|s| !valid_league(s)) {
             options = Options::default();
         }
-        let mut cache: Cache = load(&dir.join("prices.json"));
+        // The stable build only accepts the original six categories.
+        // Seed the expanded cache once without overwriting its rollback data.
+        let expanded = dir.join(CACHE_FILE);
+        let mut cache: Cache = if expanded.exists() {
+            load(&expanded)
+        } else {
+            load(&dir.join("prices.json"))
+        };
         if !valid_leagues(&cache.index.leagues)
             || cache.data.len() > 32
             || cache.data.iter().any(|(id, entries)| {
-                !valid_league(id) || entries.keys().any(|k| !TYPES.contains(&k.as_str()))
+                !valid_league(id)
+                    || entries
+                        .keys()
+                        .any(|k| !EXCHANGE.contains(&k.as_str()) && !STASH.contains(&k.as_str()))
             })
         {
             cache = Cache::default();
@@ -530,6 +582,7 @@ impl Market {
             cache,
             options,
             worker: None,
+            queued: None,
             retry: 0,
             failures: 0,
             error: None,
@@ -580,17 +633,25 @@ impl Market {
         store(&self.dir.join("market.json"), &options)?;
         if options.mode != self.options.mode || options.league != self.options.league {
             self.worker = None;
+            self.queued = None;
             self.error = None;
         }
         self.options = options;
         Ok(())
     }
     pub fn request(&mut self, hwnd: isize) {
+        self.request_for(hwnd, TYPES.to_vec())
+    }
+    fn request_for(&mut self, hwnd: isize, kinds: Vec<&'static str>) {
         if self.options.mode != Mode::Online
-            || self.worker.is_some()
             || now() < self.retry
-            || !self.cache.due(&self.options, now())
+            || !self.cache.due_for(&self.options, now(), &kinds)
         {
+            return;
+        }
+        // A rapid series of checks needs only the most recent pending category.
+        if self.worker.is_some() {
+            self.queued = Some((hwnd, kinds));
             return;
         }
         let (tx, rx) = mpsc::channel();
@@ -598,12 +659,12 @@ impl Market {
         let flag = cancel.clone();
         let options = self.options.clone();
         let mut cache = self.cache.clone();
-        let path = self.dir.join("prices.json");
+        let path = self.dir.join(CACHE_FILE);
         let mut delay = (300u64 << self.failures.min(4)).min(HOUR);
         let spawn = std::thread::Builder::new()
             .name("market".into())
             .spawn(move || {
-                let mut status = sync(&mut cache, &options, &flag, &mut delay);
+                let mut status = sync(&mut cache, &options, &flag, &mut delay, &kinds);
                 if flag.load(Ordering::Acquire) {
                     return;
                 }
@@ -645,6 +706,9 @@ impl Market {
         } else {
             self.retry = 0;
             self.failures = 0;
+        }
+        if let Some((hwnd, kinds)) = self.queued.take() {
+            self.request_for(hwnd, kinds);
         }
         true
     }
@@ -1005,7 +1069,7 @@ mod tests {
             mode: Mode::Online,
             ..Options::default()
         };
-        sync(&mut c, &o, &AtomicBool::new(false), &mut 300).unwrap();
+        sync(&mut c, &o, &AtomicBool::new(false), &mut 300, &TYPES).unwrap();
         coverage(&c, &o);
     }
 }

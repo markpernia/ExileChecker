@@ -415,7 +415,7 @@ impl Overlay {
             if lines.len() > 1 {
                 w = (520 * dpi.clamp(96, 480) as i32 / 96).min(r.right);
                 x = p.x + (r.right - w) / 2;
-                let extra = (h / 3).min(y - p.y);
+                let extra = (h / 3 + (lines.len() as i32 - 2) * h / 2).min(y - p.y);
                 h += extra;
                 y -= extra;
             }

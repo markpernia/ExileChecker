@@ -118,6 +118,13 @@ impl App {
         if let Some(runes) = &mut self.runes {
             runes.update_prices(prices.view(), &settings.planner);
         }
+        if let Some(lines) = self.inspector.refreshed(prices)
+            && !self.target.is_null()
+            && game::focused() == self.target
+            && let Some(window) = self.window()
+        {
+            window.banner(self.target, lines, self.target);
+        }
     }
     pub fn handle(
         &mut self,
@@ -131,10 +138,10 @@ impl App {
         match msg.message {
             game::FOCUS => self.refresh()?,
             WM_TIMER if msg.wParam == inspector::READ && settings.display.inspect_items => {
-                if let Some(lines) = self.inspector.finish(self.tray, self.target)
+                if let Some(lines) = self.inspector.finish(self.tray, self.target, prices)
                     && let Some(window) = self.window()
                 {
-                    window.banner(self.target, lines.into(), self.target);
+                    window.banner(self.target, lines, self.target);
                 }
             }
             WM_TIMER if msg.wParam == inspector::HIDE => {

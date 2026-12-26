@@ -1,5 +1,8 @@
 //! Manual item copy only. Wait briefly for metadata, then read text at most once.
-use crate::{game, item};
+use crate::{
+    game, item,
+    market::{Lookup, Market},
+};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::{
     Foundation::HWND,
@@ -57,6 +60,7 @@ pub struct Inspector {
     control: Option<(u32, Instant)>,
     pending: Option<(u32, Instant)>,
     visible: bool,
+    current: Option<Lookup>,
 }
 impl Inspector {
     pub fn active(&self) -> bool {
@@ -82,6 +86,7 @@ impl Inspector {
     }
     pub fn cancel(&mut self, tray: HWND) -> bool {
         self.control = None;
+        self.current = None;
         if !self.active() {
             return false;
         }
@@ -92,7 +97,12 @@ impl Inspector {
         }
         std::mem::take(&mut self.visible)
     }
-    pub fn finish(&mut self, tray: HWND, target: HWND) -> Option<[String; 2]> {
+    pub fn refreshed(&self, prices: &Market) -> Option<Vec<String>> {
+        self.current
+            .as_ref()
+            .map(|item| prices.item_lines(item, crate::market::now()))
+    }
+    pub fn finish(&mut self, tray: HWND, target: HWND, prices: &mut Market) -> Option<Vec<String>> {
         let (before, started) = self.pending?;
         // A message already in the queue can survive KillTimer.
         let elapsed = started.elapsed();
@@ -112,13 +122,21 @@ impl Inspector {
         unsafe {
             KillTimer(tray, READ);
         }
-        if game::focused() != target || unsafe { SetTimer(tray, HIDE, 3200, None) } == 0 {
+        if game::focused() != target || unsafe { SetTimer(tray, HIDE, 5500, None) } == 0 {
             return None;
         }
         self.visible = true;
-        Some(result.unwrap_or_else(Failure::banner))
+        Some(match result {
+            Ok(item) => {
+                let lines = prices.inspect(tray as isize, &item);
+                self.current = Some(item);
+                lines
+            }
+            Err(error) => error.banner().into(),
+        })
     }
     pub fn expire(&mut self, tray: HWND) -> bool {
+        self.current = None;
         unsafe {
             KillTimer(tray, HIDE);
         }
@@ -139,10 +157,10 @@ fn same_process(a: HWND, b: HWND) -> bool {
 fn fresh(before: u32, now: u32) -> bool {
     before != 0 && now != 0 && before != now
 }
-fn decode(words: &[u16]) -> Option<[String; 2]> {
+fn decode(words: &[u16]) -> Option<Lookup> {
     let end = words.iter().position(|&w| w == 0)?;
     let text = String::from_utf16(&words[..end]).ok()?;
-    Some(item::parse(&text)?.summary())
+    Some(Lookup::from_item(&item::parse(&text)?))
 }
 struct Open;
 impl Drop for Open {
@@ -163,7 +181,7 @@ fn source(before: u32, seq: u32, owner: Option<bool>) -> Result<(), Failure> {
     }
     Ok(())
 }
-fn read_once(tray: HWND, target: HWND, before: u32) -> Result<[String; 2], Failure> {
+fn read_once(tray: HWND, target: HWND, before: u32) -> Result<Lookup, Failure> {
     unsafe {
         if !fresh(before, GetClipboardSequenceNumber()) {
             return Err(Failure::Unchanged);
@@ -275,7 +293,7 @@ mod tests {
             let words = copy_text(handle).unwrap();
             windows_sys::Win32::Foundation::GlobalFree(handle);
             assert!(words.len() < data.len());
-            assert_eq!(decode(&words).unwrap()[0], "2× Divine Orb");
+            assert_eq!(decode(&words).unwrap().summary[0], "2× Divine Orb");
             let huge = GlobalAlloc(GMEM_MOVEABLE, MAX_BYTES + 2);
             assert!(!huge.is_null());
             assert!(copy_text(huge).is_none());
