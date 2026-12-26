@@ -162,6 +162,22 @@ impl App {
                 match action {
                     Action::ControlDown => self.inspector.control_down(),
                     Action::Release => self.inspector.control_up(),
+                    Action::Trade(broad) => {
+                        match self.inspector.compare(prices, broad) {
+                            Some(true) => self.hide_inspection(),
+                            Some(false) => {
+                                if let Some(window) = self.window() {
+                                    window.banner(
+                                        self.target,
+                                        vec!["Could not open your default browser".into()],
+                                        self.target,
+                                    );
+                                }
+                            }
+                            None => {}
+                        }
+                        return Ok(());
+                    }
                     Action::CopyItem => {
                         if let Some(runes) = &mut self.runes {
                             runes.cancel();

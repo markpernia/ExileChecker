@@ -33,6 +33,7 @@ pub fn register(target: HWND) -> io::Result<()> {
 pub struct Keys {
     inspect: bool,
     copy_held: bool,
+    trade_held: [bool; 2],
     ctrl_held: bool,
     f8: bool,
     pin: u16,
@@ -43,6 +44,7 @@ pub struct Keys {
 pub enum Action {
     ControlDown,
     CopyItem,
+    Trade(bool),
     MiddleUp,
     ClickUp,
     Pin,
@@ -59,6 +61,7 @@ impl Keys {
     pub fn reset(&mut self) {
         self.ctrl_held = false;
         self.copy_held = false;
+        self.trade_held = [false; 2];
         self.f8 = false;
         self.held = false;
     }
@@ -105,6 +108,16 @@ impl Keys {
                     Action::Release
                 } else if first && self.inspect {
                     Action::ControlDown
+                } else {
+                    Action::None
+                }
+            }
+            VK_F6 | VK_F7 if self.inspect => {
+                let held = &mut self.trade_held[(key - VK_F6) as usize];
+                let first = !up && !*held;
+                *held = !up;
+                if first && ctrl_only() {
+                    Action::Trade(key == VK_F6)
                 } else {
                     Action::None
                 }
@@ -315,5 +328,25 @@ fn pin_only_overrides_ctrl_release() {
         }
         assert!(!Action::Release.dismisses(false, pinned));
         assert_eq!(Action::Release.dismisses(true, pinned), !pinned);
+    }
+}
+
+#[test]
+fn trade_shortcuts_are_opt_in_and_ignore_repeats() {
+    let mut keys = Keys::default();
+    for key in [VK_F6, VK_F7] {
+        assert_eq!(
+            keys.key_event(key, false, Shortcut::Left, || true),
+            Action::None
+        );
+    }
+    keys.inspect = true;
+    for key in [VK_F6, VK_F7] {
+        let mut event = |up, ctrl| keys.key_event(key, up, Shortcut::Left, || ctrl);
+        assert_eq!(event(false, false), Action::None);
+        event(true, false);
+        assert_eq!(event(false, true), Action::Trade(key == VK_F6));
+        assert_eq!(event(false, true), Action::None);
+        assert_eq!(event(true, true), Action::None);
     }
 }

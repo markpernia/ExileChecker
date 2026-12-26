@@ -102,6 +102,16 @@ impl Inspector {
             .as_ref()
             .map(|item| prices.item_lines(item, crate::market::now()))
     }
+    pub fn compare(&self, prices: &Market, broad: bool) -> Option<bool> {
+        if !self.visible {
+            return None;
+        }
+        self.current
+            .as_ref()?
+            .trade
+            .as_ref()?
+            .open(prices.trade_league()?, broad)
+    }
     pub fn finish(&mut self, tray: HWND, target: HWND, prices: &mut Market) -> Option<Vec<String>> {
         let (before, started) = self.pending?;
         // A message already in the queue can survive KillTimer.

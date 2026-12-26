@@ -144,6 +144,7 @@ fn unique_category(class: &str) -> Option<&'static str> {
 
 pub struct Lookup {
     pub summary: [String; 2],
+    pub trade: Option<crate::trade::Search>,
     key: Result<Key>,
 }
 struct Key {
@@ -158,6 +159,8 @@ impl Lookup {
     pub fn from_item(item: &Copied<'_>) -> Self {
         Self {
             summary: item.summary(),
+            trade: unique_category(item.class)
+                .and_then(|kind| crate::trade::Search::new(item, kind)),
             key: Key::new(item),
         }
     }
@@ -286,7 +289,15 @@ fn amount(value: f64, unit: &str) -> String {
     format!("{n} {unit}")
 }
 impl Market {
+    pub fn trade_league(&self) -> Option<&str> {
+        let league = self.cache.selected(&self.options)?;
+        (self.options.mode == Mode::Online && self.leagues().iter().any(|id| id == league))
+            .then_some(league)
+    }
     pub fn inspect(&mut self, hwnd: isize, lookup: &Lookup) -> Vec<String> {
+        if lookup.trade.is_some() && lookup.key.is_err() && self.trade_league().is_none() {
+            self.request_for(hwnd, vec!["Currency"]);
+        }
         if let Ok(key) = &lookup.key {
             let mut kinds = vec!["Currency"];
             if key.kind != "Currency" {
@@ -297,6 +308,33 @@ impl Market {
         self.item_lines(lookup, now())
     }
     pub fn item_lines(&self, lookup: &Lookup, time: u64) -> Vec<String> {
+        let mut lines = self.price_lines(lookup, time);
+        if let Some(search) = &lookup.trade {
+            if lookup.key.is_err() {
+                lines.truncate(2);
+                lines.push(search.criteria());
+            }
+            if let Some(league) = self.trade_league() {
+                if lookup.key.is_err() {
+                    lines.push(format!("Trade · {league} · Lowest price first"))
+                }
+                lines.push(search.hint());
+            } else if lookup.key.is_err() {
+                lines.push(
+                    if self.options.mode != Mode::Online {
+                        "Trade requires Online mode"
+                    } else if self.worker.is_some() {
+                        "Loading leagues…"
+                    } else {
+                        "Select an active league in Market prices"
+                    }
+                    .into(),
+                );
+            }
+        }
+        lines
+    }
+    fn price_lines(&self, lookup: &Lookup, time: u64) -> Vec<String> {
         let mut lines = lookup.summary.to_vec();
         let key = match &lookup.key {
             Ok(k) => k,
@@ -446,7 +484,10 @@ mod tests {
         ] {
             let k = lookup(text);
             assert!(k.key.is_err());
-            assert_eq!(m.inspect(0, &k).len(), 3);
+            assert_eq!(
+                m.inspect(0, &k).len(),
+                if k.trade.is_some() { 5 } else { 3 }
+            );
             assert!(m.worker.is_none());
         }
     }
@@ -607,7 +648,7 @@ fn online_inspector() {
     for item in [&stack, &unique] {
         let lines = m.inspect(0, item);
         println!("{lines:?}");
-        assert_eq!(lines.len(), 4);
+        assert_eq!(lines.len(), if item.trade.is_some() { 5 } else { 4 });
         assert!(m.worker.is_none());
     }
     let mut restored = Market::open(dir.clone());

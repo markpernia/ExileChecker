@@ -17,12 +17,20 @@ Right-click the tray diamond and enable **Item Inspector · read copied item on 
 
 - **Stackable items** show the price per item and the whole stack in Exalted and Divine Orbs. Totals use the unrounded price.
 - **Identified uniques** show an estimate for the matching name, base and corruption state. If a corrupted unique has no matching listing, **Uncorrupted reference** shows what the same base typically costs without corruption. Your item's rolls and corruption can change its value. Precursor tablets use a reference price for the base and rarity.
-- **Ordinary rare equipment** has no fixed quote. You can still check its name, base and item level.
+- **Identified rare equipment** shows comparison filters. Use the trade shortcuts below to check asking prices.
 - **Trend** shows recent change for the listed item. **Pair** refers to the most traded exchange pair. Listing counts and changes appear when available. **STALE** marks an older estimate.
 
 Choose **Market prices → Online · poe.ninja** and confirm your league to load prices as you check items. A first lookup can take a few seconds. **Cached only** uses saved prices offline. Missing or ambiguous prices are left blank or marked unavailable.
 
 RuneRunner waits briefly for a fresh copy while PoE 2 is focused and reads text at most once per shortcut. It rejects copies owned by another app. If Windows reports no owner, RuneRunner can still check newly copied text for the English item format. It cannot verify the source in that case. RuneRunner does not write to the clipboard, log the text, or send it online. The game's copy stays on the Windows clipboard. You can turn the feature off under **Settings → Privacy**.
+
+### Compare equipment on PoE 2 Trade
+
+With Online mode and an active league selected, press **Ctrl + C** on a supported rare or unique. While its banner is visible, press **Ctrl + F7** to open matching listings in your default browser, cheapest first. The search keeps the same base, rarity and corruption state. For uniques it also matches the name.
+
+RuneRunner picks up to three filters for rares. It uses roughly 80% of the displayed roll for common stats, defences and weapon DPS, and the full bonus for skill levels. The banner shows the minimums. Unsupported modifiers are skipped. For a wider comparison, copy the item again and press **Ctrl + F6** when shown to omit those extra filters. Asking prices can differ from actual sale prices.
+
+Only the trade shortcut opens the website. The league, equipment base, unique name when applicable, rarity, corruption and selected filters travel in the link and may appear in browser history. Sign in on the official site if prompted.
 
 ## Reading the cards
 

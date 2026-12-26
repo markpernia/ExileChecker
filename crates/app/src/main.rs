@@ -8,6 +8,7 @@ mod item;
 mod overlay;
 mod runes;
 mod settings;
+mod trade;
 mod tray;
 
 fn run() -> std::io::Result<()> {
