@@ -16,7 +16,7 @@ RuneRunner helps you choose a reward from **Runeshape Combinations** in Path of 
 Right-click the tray diamond and enable **Item Inspector · read copied item on Ctrl+C**. It starts off. Hover an English item in your inventory or stash and press **Ctrl + C**. A banner above the HUD shows the item and, when pricing is enabled, its estimated value. Press **Esc** to dismiss it.
 
 - **Stackable items** show the price per item and the whole stack in Exalted and Divine Orbs. Totals use the unrounded price.
-- **Identified uniques** show an estimate for the matching name, base and corruption state. The estimate can differ from the value of your particular rolls. Precursor tablets use a reference price for the base and rarity.
+- **Identified uniques** show an estimate for the matching name, base and corruption state. If a corrupted unique has no matching listing, **Uncorrupted reference** shows what the same base typically costs without corruption. Your item's rolls and corruption can change its value. Precursor tablets use a reference price for the base and rarity.
 - **Ordinary rare equipment** has no fixed quote. You can still check its name, base and item level.
 - **Trend** shows recent change for the listed item. **Pair** refers to the most traded exchange pair. Listing counts and changes appear when available. **STALE** marks an older estimate.
 

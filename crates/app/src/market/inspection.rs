@@ -221,6 +221,7 @@ impl Key {
     }
 }
 struct Estimate<'a> {
+    uncorrupted_reference: bool,
     div: f64,
     listings: Option<u32>,
     trend: Option<&'a Trend>,
@@ -228,23 +229,36 @@ struct Estimate<'a> {
 impl Entry {
     fn estimate(&self, key: &Key) -> Option<Estimate<'_>> {
         if STASH.contains(&key.kind) {
-            let mut rows = self.listings.iter().filter(|r| {
+            let matching = self.listings.iter().filter(|r| {
                 r.name == key.name
                     && Some(&r.base_type) == key.base.as_ref()
-                    && r.corrupted == key.corrupted
                     && r.variant == key.variant
             });
-            let row = rows.next()?;
-            if rows.next().is_some() || row.listing_count == Some(0) {
+            let mut exact = matching.clone().filter(|r| r.corrupted == key.corrupted);
+            let row = match exact.next() {
+                Some(row) if exact.next().is_none() => row,
+                None if key.corrupted && key.kind.starts_with("Unique") => {
+                    let mut references = matching.filter(|r| !r.corrupted);
+                    let reference = references.next()?;
+                    if references.next().is_some() {
+                        return None;
+                    }
+                    reference
+                }
+                _ => return None,
+            };
+            if row.listing_count == Some(0) {
                 return None;
             }
             Some(Estimate {
+                uncorrupted_reference: row.corrupted != key.corrupted,
                 div: row.primary_value,
                 listings: row.listing_count,
                 trend: row.spark_line.as_ref(),
             })
         } else {
             Some(Estimate {
+                uncorrupted_reference: false,
                 div: *self.prices.get(&key.name)?,
                 listings: None,
                 trend: self.trends.get(&key.name),
@@ -344,7 +358,9 @@ impl Market {
                 amount(div, "Div"),
             )
         };
-        let price = if key.qty > 1 {
+        let price = if est.uncorrupted_reference {
+            format!("Uncorrupted reference  {total}")
+        } else if key.qty > 1 {
             format!("{unit} each · {total} total")
         } else {
             format!("Estimate  {total}")
@@ -462,6 +478,27 @@ mod tests {
         assert!(e.estimate(&k.key.unwrap()).is_none());
     }
     #[test]
+    fn corrupted_unique_reference_is_explicit_and_base_specific() {
+        let mut m = market();
+        let mut e = parse(br#"{"core":{"primary":"divine","rates":{}},"lines":[{"name":"Trenchtimbre","baseType":"Runeforged Spiked Club","primaryValue":0.67,"corrupted":false},{"name":"Trenchtimbre","baseType":"Spiked Club","primaryValue":0.02,"corrupted":false}]}"#, "UniqueWeapons").unwrap();
+        e.stamp = now();
+        m.cache
+            .data
+            .get_mut("Test")
+            .unwrap()
+            .insert("UniqueWeapons".into(), e.clone());
+        let item = lookup(
+            "Item Class: One Hand Maces\nRarity: Unique\nTrenchtimbre\nSpiked Club\n--------\nItem Level: 80\n--------\nCorrupted",
+        );
+        let shown = m.inspect(0, &item);
+        assert!(shown[2].starts_with("Uncorrupted reference  4 Ex"));
+        let key = item.key.unwrap();
+        e.listings.push(e.listings[1].clone());
+        assert!(e.estimate(&key).is_none());
+        e.listings.truncate(1);
+        assert!(e.estimate(&key).is_none());
+    }
+    #[test]
     fn tablet_rarity_and_gem_level() {
         let tablet=lookup("Item Class: Tablets\nRarity: Rare\nLost Dreams\nOverseer Tablet\n--------\nItem Level: 76").key.unwrap();
         assert_eq!(tablet.kind, "PrecursorTablets");
@@ -517,8 +554,19 @@ mod tests {
         assert!(bytes.len() < MAX_CACHE);
         m.cache = serde_json::from_slice(&bytes).unwrap();
         println!("{} bytes for one league", bytes.len());
+        let runeforged = "Item Class: One Hand Maces\nRarity: Unique\nTrenchtimbre\nRuneforged Spiked Club\n--------\nItem Level: 80";
+        let corrupted = m.inspect(0, &lookup(&format!("{runeforged}\n--------\nCorrupted")));
+        println!("{corrupted:?}");
+        assert_eq!(
+            corrupted[2],
+            m.inspect(0, &lookup(runeforged))[2].replace("Estimate", "Uncorrupted reference")
+        );
         for item in [
             currency(),
+            lookup(
+                "Item Class: One Hand Maces\nRarity: Unique\nTrenchtimbre\nSpiked Club\n--------\nItem Level: 80",
+            ),
+            lookup(runeforged),
             lookup(
                 "Item Class: Belts\nRarity: Unique\nHeadhunter\nHeavy Belt\n--------\nItem Level: 75",
             ),
