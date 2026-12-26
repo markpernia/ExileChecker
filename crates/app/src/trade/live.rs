@@ -414,7 +414,7 @@ Gain 17 Life per enemy killed
     #[test]
     fn wand_filters() {
         let s = wand();
-        assert_eq!(s.filter_count(), 9);
+        assert_eq!(s.filter_count(), 10); // Includes optional total Mana.
         assert_eq!(s.query(true)["query"]["type"], "Withered Wand");
         assert_eq!(
             s.query(false)["query"]["filters"]["type_filters"]["filters"]["category"]["option"],
@@ -542,7 +542,7 @@ Gain 17 Life per enemy killed
             .collect::<Vec<_>>();
         assert_eq!(ids.len(), 2);
         for i in ids {
-            editor.click(55., 165. + 34. * i as f32, false);
+            editor.click(55., 165. + crate::trade::editor::STEP * i as f32, false);
         }
         let mut req = request();
         req.body = editor.search.query(false);
@@ -553,6 +553,19 @@ Gain 17 Life per enemy killed
             snapshot.offers.len()
         );
         assert!(!snapshot.offers.is_empty());
+    }
+    #[test]
+    #[ignore = "manual anonymous pseudo total search"]
+    fn pseudo_total_asks() {
+        let mut e = crate::trade::editor::advanced_sample();
+        for f in &mut e.search.filters {
+            f.selected = matches!(f.field, super::super::Field::Pseudo(_));
+        }
+        let mut req = request();
+        req.body = e.search.query(false);
+        req.body["query"]["type"] = serde_json::json!("Gold Ring");
+        let lines = req.fetch(&AtomicBool::new(false), &mut 3).unwrap();
+        println!("{} matches, {} prices", lines.total, lines.offers.len());
     }
     #[test]
     #[ignore = "explicit anonymous rare equipment search"]

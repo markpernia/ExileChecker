@@ -38,6 +38,51 @@ pub struct Item<'a> {
     pub implicit: Vec<&'a str>,
     pub explicit: Vec<&'a str>,
     pub augments: Vec<&'a str>,
+    headers: Vec<(&'a str, ModInfo)>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ModInfo {
+    pub generation: Option<&'static str>,
+    pub tier: Option<u8>,
+    pub source: Option<&'static str>,
+}
+impl ModInfo {
+    fn parse(header: &str) -> Self {
+        let kind = header.split(['"', '(', '—']).next().unwrap_or("").trim();
+        let generation = if kind.contains("Prefix Modifier") {
+            Some("PREFIX")
+        } else if kind.contains("Suffix Modifier") {
+            Some("SUFFIX")
+        } else {
+            None
+        };
+        let source = if kind.contains("Implicit Modifier") {
+            Some("implicit")
+        } else if kind.contains("Fractured") {
+            Some("fractured")
+        } else if kind.contains("Desecrated") {
+            Some("desecrated")
+        } else if kind.contains("Crafted") {
+            Some("crafted")
+        } else if kind.contains("Enhancement") || kind.contains("Enchant Modifier") {
+            Some("enchant")
+        } else if kind.contains("Rune Modifier") || kind.contains("Augment Modifier") {
+            Some("rune")
+        } else {
+            None
+        };
+        let tier = header
+            .split_once("(Tier:")
+            .and_then(|(_, v)| v.split_once(')'))
+            .and_then(|(v, _)| v.trim().parse::<u8>().ok())
+            .filter(|&t| t > 0);
+        Self {
+            generation,
+            tier,
+            source,
+        }
+    }
 }
 
 fn number(s: &str) -> Option<u32> {
@@ -90,7 +135,8 @@ fn finish_section(item: &mut Item<'_>, start: usize) {
         return;
     }
     let has_modifier = item.explicit[start..].iter().any(|line| {
-        line.bytes().any(|b| b.is_ascii_digit())
+        item.header(line).is_some()
+            || line.bytes().any(|b| b.is_ascii_digit())
             || line.ends_with("(desecrated)")
             || line.ends_with("(fractured)")
             || include_str!("trade/modifiers.txt").lines().any(|row| {
@@ -156,9 +202,11 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
         implicit: vec![],
         explicit: vec![],
         augments: vec![],
+        headers: vec![],
     };
     let mut requirements = false;
     let mut section_start = 0;
+    let mut header = None;
     let mut in_stats = false;
     let mut body = false;
     for (i, line) in lines.enumerate() {
@@ -166,6 +214,7 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
             return None;
         }
         if line == "--------" {
+            header = None;
             requirements = false;
             in_stats = false;
             finish_section(&mut item, section_start);
@@ -173,6 +222,13 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
             continue;
         }
         body = true;
+        if line.starts_with('{') {
+            header = line.strip_suffix('}').map(ModInfo::parse);
+            continue;
+        }
+        if let Some(info) = header {
+            item.headers.push((line, info));
+        }
         match line {
             "Unidentified" => item.unidentified = true,
             "Corrupted" => item.corrupted = true,
@@ -203,7 +259,7 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
                     return None;
                 }
             }
-            _ if requirements || line.starts_with('{') => continue,
+            _ if requirements => continue,
             _ if line.starts_with("Note:")
                 || line.starts_with("Price:")
                 || matches!(
@@ -225,9 +281,15 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
             _ if line.ends_with("(implicit)") => item
                 .implicit
                 .push(line.trim_end_matches("(implicit)").trim()),
-            _ if ["(rune)", "(enchant)", "(augment)", "(soul core)"]
-                .iter()
-                .any(|tag| line.ends_with(tag)) =>
+            _ if [
+                "(rune)",
+                "(added rune)",
+                "(enchant)",
+                "(augment)",
+                "(soul core)",
+            ]
+            .iter()
+            .any(|tag| line.ends_with(tag)) =>
             {
                 item.augments.push(line)
             }
@@ -301,6 +363,13 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
 }
 
 impl Item<'_> {
+    pub fn header(&self, line: &str) -> Option<ModInfo> {
+        // Distinguish identical text in different modifier groups.
+        self.headers
+            .iter()
+            .find(|(raw, _)| raw.as_ptr() == line.as_ptr())
+            .map(|(_, info)| *info)
+    }
     pub fn summary(&self) -> [String; 2] {
         let mut title = if self.unidentified {
             format!("Unidentified · {}", self.base.unwrap_or(self.class))

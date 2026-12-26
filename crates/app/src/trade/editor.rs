@@ -3,7 +3,7 @@ use super::{Field, Filter, Search};
 use crate::item::Item;
 pub const PAGE: usize = 9;
 pub const TOP: f32 = 158.;
-pub const STEP: f32 = 34.;
+pub const STEP: f32 = 50.;
 
 // Advanced copies can include the tier range directly after the actual roll.
 fn roll_text(line: &str) -> String {
@@ -87,16 +87,6 @@ fn mapped(line: &str, source: &'static str, kind: &str) -> Option<Filter> {
         [a, b] if a <= b => (a + b) / 2.,
         _ => return None,
     };
-    let tag = match source {
-        "explicit" => "",
-        "implicit" => "Implicit · ",
-        "rune" => "Rune · ",
-        "enchant" => "Enchant · ",
-        "fractured" => "Fractured · ",
-        "desecrated" => "Desecrated · ",
-        _ => "Crafted · ",
-    };
-    let title = format!("{tag}{line}");
     let label = pattern
         .trim_start_matches("#% ")
         .trim_start_matches("# ")
@@ -109,9 +99,87 @@ fn mapped(line: &str, source: &'static str, kind: &str) -> Option<Filter> {
         3695891184 => "Life on kill",
         _ => label,
     };
-    Some(Filter::new(label, &title, Field::Stat(source, id), roll))
+    Some(Filter::new(label, line, Field::Stat(source, id), roll))
+}
+fn badge(info: crate::item::ModInfo) -> &'static str {
+    match (info.source, info.generation) {
+        (Some("fractured"), Some("PREFIX")) => return "FRACTURED PREFIX",
+        (Some("fractured"), Some("SUFFIX")) => return "FRACTURED SUFFIX",
+        (Some("desecrated"), Some("PREFIX")) => return "DESECRATED PREFIX",
+        (Some("desecrated"), Some("SUFFIX")) => return "DESECRATED SUFFIX",
+        (Some("crafted"), Some("PREFIX")) => return "CRAFTED PREFIX",
+        (Some("crafted"), Some("SUFFIX")) => return "CRAFTED SUFFIX",
+        _ => {}
+    }
+    match info.source {
+        Some("rune") => "AUGMENT",
+        Some("implicit") => "IMPLICIT",
+        Some("enchant") => "ENCHANT",
+        Some("fractured") => "FRACTURED",
+        Some("desecrated") => "DESECRATED",
+        Some("crafted") => "CRAFTED",
+        _ => info.generation.unwrap_or("EXPLICIT"),
+    }
 }
 impl Search {
+    pub(super) fn add_totals(&mut self) {
+        let groups: &[(&str, &str, &[u32])] = &[
+            (
+                "Total maximum Life",
+                "pseudo.pseudo_total_life",
+                &[3299347043],
+            ),
+            (
+                "Total maximum Mana",
+                "pseudo.pseudo_total_mana",
+                &[1050105434],
+            ),
+            (
+                "Total Fire Resistance",
+                "pseudo.pseudo_total_fire_resistance",
+                &[3372524247, 2901986750, 2915988346, 3441501978, 378817135],
+            ),
+            (
+                "Total Cold Resistance",
+                "pseudo.pseudo_total_cold_resistance",
+                &[4220027924, 2901986750, 2915988346, 4277795662, 3393628375],
+            ),
+            (
+                "Total Lightning Resistance",
+                "pseudo.pseudo_total_lightning_resistance",
+                &[1671376347, 2901986750, 3441501978, 4277795662, 3465022881],
+            ),
+            (
+                "Total Chaos Resistance",
+                "pseudo.pseudo_total_chaos_resistance",
+                &[2923486259, 378817135, 3393628375, 3465022881],
+            ),
+        ];
+        for &(name, id, ids) in groups {
+            // Never report a partial total for duplicate, negative or unknown rolls.
+            let stat = name.trim_start_matches("Total ");
+            if self.view_only.iter().any(|(s, _)| {
+                s.contains(stat) || (stat.ends_with("Resistance") && s.contains("Resistance"))
+            }) {
+                continue;
+            }
+            let mut parts = self
+                .filters
+                .iter()
+                .filter(|f| matches!(f.field, Field::Stat(_,n) if ids.contains(&n)));
+            let Some(first) = parts.next() else { continue };
+            let mut tier = first.info.tier;
+            let mut roll = first.roll;
+            for other in parts {
+                roll += other.roll;
+                tier = None;
+            }
+            let mut total = Filter::new(name, name, Field::Pseudo(id), roll);
+            total.info.tier = tier;
+            total.preset(self.tolerance);
+            self.filters.push(total);
+        }
+    }
     pub(super) fn add_optional(&mut self, item: &Item<'_>, kind: &str) {
         if let Some((_, s)) = item.properties.iter().find(|(k, _)| *k == "Sockets") {
             let n = s.split_whitespace().count();
@@ -134,10 +202,12 @@ impl Search {
             .chain(item.implicit.iter().map(|&line| (line, "implicit")))
             .chain(item.augments.iter().map(|&line| (line, "rune")));
         for (original, default) in lines {
+            let mut info = item.header(original).unwrap_or_default();
             let normalized = roll_text(original);
             let line = normalized.as_str();
             let (line, source) = [
                 (" (rune)", "rune"),
+                (" (added rune)", "rune"),
                 (" (augment)", "rune"),
                 (" (soul core)", "rune"),
                 (" (enchant)", "enchant"),
@@ -147,22 +217,20 @@ impl Search {
             ]
             .into_iter()
             .find_map(|(suffix, source)| line.strip_suffix(suffix).map(|s| (s, source)))
-            .unwrap_or((line, default));
+            .unwrap_or((line, info.source.unwrap_or(default)));
+            info.source = Some(source);
             let short = if source == "explicit" {
                 super::affix(line, kind == "UniqueWeapons")
             } else {
                 None
             };
-            if let Some(f) = short.or_else(|| mapped(line, source, kind))
+            if let Some(mut f) = short.or_else(|| mapped(line, source, kind))
                 && !self.filters.iter().any(|a| a.field == f.field)
             {
+                f.info = info;
                 self.filters.push(f)
             } else {
-                self.view_only.push(if default == "implicit" {
-                    format!("Implicit · {original}")
-                } else {
-                    original.to_owned()
-                });
+                self.view_only.push((original.to_owned(), info));
             }
         }
         for &(_, value) in item.properties.iter().filter(|(k, _)| *k == "Grants Skill") {
@@ -184,7 +252,8 @@ impl Search {
                     n as f64,
                 ));
             } else {
-                self.view_only.push(format!("Grants Skill: {value}"));
+                self.view_only
+                    .push((format!("Grants Skill: {value}"), Default::default()));
             }
         }
     }
@@ -209,6 +278,8 @@ pub struct Editor {
     pub warning: String,
 }
 pub struct Row<'a> {
+    pub source: &'static str,
+    pub tier: Option<u8>,
     pub selectable: bool,
     pub name: &'a str,
     pub value: String,
@@ -241,6 +312,13 @@ impl Editor {
             .filters
             .iter()
             .map(|f| Row {
+                source: match f.field {
+                    Field::Equipment(_) => "PROPERTY",
+                    Field::Pseudo(_) => "PSEUDO",
+                    Field::Skill(_) => "GRANTED SKILL",
+                    Field::Stat(_, _) => badge(f.info),
+                },
+                tier: f.info.tier,
                 selectable: true,
                 name: &f.text,
                 value: if f.roll == 0. {
@@ -251,7 +329,9 @@ impl Editor {
                 min: (f.roll != 0.).then(|| f.min.to_string()),
                 on: f.selected,
             })
-            .chain(self.search.view_only.iter().map(|name| Row {
+            .chain(self.search.view_only.iter().map(|(name, info)| Row {
+                source: badge(*info),
+                tier: info.tier,
                 selectable: false,
                 name,
                 value: String::new(),
@@ -340,6 +420,30 @@ impl Editor {
 pub(crate) fn sample() -> Editor {
     let item=crate::item::parse("Item Class: One Hand Maces\nRarity: Unique\nTrenchtimbre\nRuneforged Spiked Club\n--------\nPhysical Damage: 28-62\nAttacks per Second: 1.60\n--------\nSockets: S S\n--------\nItem Level: 80\n--------\nAdds 15 to 25 Physical Damage\n28% increased Attack Speed\n+2 to Level of all Minion Skills\nIncreases and Reductions to Minion Attack Speed also affect you\n--------\nCorrupted").unwrap();
     Editor::new(&Search::new(&item, "UniqueWeapons").unwrap(), true)
+}
+#[cfg(test)]
+pub(crate) fn advanced_sample() -> Editor {
+    let text = r#"Item Class: Helmets
+Rarity: Rare
+Sample Guard
+Iron Crown
+--------
+Evasion Rating: 812 (augmented)
+--------
+Item Level: 80
+--------
++12% to Chaos Resistance (rune)
+--------
+{ Prefix Modifier "Sample" (Tier: 1) — Life }
++129(120-139) to maximum Life
+{ Prefix Modifier "Sample" (Tier: 2) — Mana }
++30(25-35) to maximum Mana
+{ Suffix Modifier "Sample" (Tier: 3) — Resistance }
++18(15-20)% to Chaos Resistance"#;
+    Editor::new(
+        &Search::new(&crate::item::parse(text).unwrap(), "UniqueArmours").unwrap(),
+        true,
+    )
 }
 #[cfg(test)]
 mod tests {
@@ -490,9 +594,9 @@ Corrupted";
         text.push_str("+20% to Cold Resistance");
         let s = Search::new(&crate::item::parse(&text).unwrap(), "UniqueAccessories").unwrap();
         let mut editor = Editor::new(&s, true);
-        assert_eq!(editor.pages(), 5);
-        assert_eq!(s.filter_count(), 1);
-        for _ in 0..4 {
+        assert_eq!(editor.pages(), 6);
+        assert_eq!(s.filter_count(), 2);
+        for _ in 1..editor.pages() {
             editor.click(442., 120., false);
         }
         assert_eq!(editor.rows().last().unwrap().name, "Unmapped modifier 43");
@@ -502,7 +606,14 @@ Corrupted";
         let text = "Item Class: Rings\nRarity: Rare\nSample Gold\nGold Ring\n--------\nItem Level: 79\n--------\n+14 to maximum Life (implicit)\n--------\n+30% to Cold Resistance (rune)\n--------\n+40 to maximum Life\n+18 to Something Unsupported";
         let mut s = Search::new(&crate::item::parse(text).unwrap(), "UniqueAccessories").unwrap();
         assert_eq!(s.selected_count(), 1);
-        assert_eq!(s.filters.len(), 3);
+        assert_eq!(s.filters.len(), 5);
+        assert!(
+            s.filters
+                .iter()
+                .any(|f| f.field == Field::Pseudo("pseudo.pseudo_total_life")
+                    && f.roll == 54.
+                    && !f.selected)
+        );
         for f in &mut s.filters {
             f.selected = true
         }
@@ -515,5 +626,37 @@ Corrupted";
             assert!(q.contains(key))
         }
         assert!(!q.contains("Unsupported"));
+    }
+    #[test]
+    fn advanced_headers_and_pseudo_search() {
+        let mut e = advanced_sample();
+        let rows: Vec<_> = e.rows().collect();
+        for (name, source, tier) in [
+            ("+129 to maximum Life", "PREFIX", Some(1)),
+            ("+30 to maximum Mana", "PREFIX", Some(2)),
+            ("+18% to Chaos Resistance", "SUFFIX", Some(3)),
+            ("+12% to Chaos Resistance", "AUGMENT", None),
+            ("Total maximum Mana", "PSEUDO", Some(2)),
+            ("Total Chaos Resistance", "PSEUDO", None),
+        ] {
+            let r = rows.iter().find(|r| r.name == name).unwrap();
+            assert_eq!((r.source, r.tier), (source, tier));
+        }
+        let idx = rows
+            .iter()
+            .position(|r| r.name == "Total Chaos Resistance")
+            .unwrap();
+        assert_eq!(rows[idx].value, "30");
+        assert!(!rows[idx].on);
+        for f in &mut e.search.filters {
+            f.selected = false;
+        }
+        e.click(40., TOP + idx as f32 * STEP + 35., false);
+        let q = e.search.query(false);
+        assert_eq!(
+            q["query"]["stats"][0]["filters"],
+            serde_json::json!([{"id":"pseudo.pseudo_total_chaos_resistance","value":{"min":24}}])
+        );
+        assert!(!q.to_string().contains("Sample"));
     }
 }

@@ -994,10 +994,17 @@ fn inspection_preview() {
     let mut draft = crate::trade::editor::sample();
     draft.click(340., 84., false);
     for i in [1, 2, 4] {
-        draft.click(45., 165. + i as f32 * 34., false);
+        draft.click(45., 165. + i as f32 * crate::trade::editor::STEP, false);
     }
     editing.editor = Some(draft);
+    let mut advanced = example_card();
+    advanced.title = "Sample Guard".into();
+    advanced.detail = "Rare · Iron Crown · iLvl 80".into();
+    advanced.rarity = Some(crate::item::Rarity::Rare);
+    advanced.icon = "Unique Helmet".into();
+    advanced.editor = Some(crate::trade::editor::advanced_sample());
     for (name, c) in [
+        ("advanced", advanced),
         ("unique", unique),
         ("rare", rare),
         ("stack", stack),

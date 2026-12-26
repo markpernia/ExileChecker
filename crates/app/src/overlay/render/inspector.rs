@@ -183,6 +183,36 @@ impl Painter {
                     STEP - 1.,
                     if row.on { 0x312a20 } else { 0x211f1e },
                 );
+                let bx = if row.selectable { 39. } else { 16. };
+                let bw = 13. + row.source.len() as f32 * 6.7;
+                let (bg, fg) = match row.source {
+                    "PREFIX" => (0x213c33, 0x9fe5bb),
+                    "SUFFIX" => (0x3c2b45, 0xdeb4fa),
+                    "AUGMENT" => (0x174b72, 0xbfe5ff),
+                    "PSEUDO" => (0x283345, 0xb6cff1),
+                    _ => (0x36312c, 0xd4c9b8),
+                };
+                fill(bx, top + 32., bw, 15., bg);
+                text(row.source, bx + 5., top + 32., bw - 9., 15., 11., fg, false)?;
+                if let Some(tier) = row.tier {
+                    let tx = bx + bw + 6.;
+                    let (bg, fg) = match tier {
+                        1 => (0xffd566, 0x281a06),
+                        2 => (0x5d431b, 0xffdc81),
+                        _ => (0x35312d, 0xe5d6bd),
+                    };
+                    fill(tx, top + 32., 51., 15., bg);
+                    text(
+                        &format!("TIER {tier}"),
+                        tx + 6.,
+                        top + 32.,
+                        41.,
+                        15.,
+                        11.,
+                        fg,
+                        true,
+                    )?;
+                }
                 if !row.selectable {
                     if row.name.chars().count() > 53
                         && let Some((mid, _)) = row
@@ -211,7 +241,7 @@ impl Painter {
                             false,
                         )?;
                     } else {
-                        text(row.name, 16., top, 360., STEP, 13., LIGHT, false)?;
+                        text(row.name, 16., top, 360., 32., 13., LIGHT, false)?;
                     }
                     text("View only", 390., top, 75., STEP, 12., MUTED, false)?;
                     continue;
@@ -255,11 +285,11 @@ impl Painter {
                         false,
                     )?;
                 } else {
-                    text(row.name, 39., top, 234., STEP, 14., tone, false)?;
+                    text(row.name, 39., top, 234., 32., 14., tone, false)?;
                 }
                 text(&row.value, 282., top, 55., STEP, 14., MUTED, false)?;
                 if let Some(min) = &row.min {
-                    button("−", 344., top + 4., 31., 26., false)?;
+                    button("−", 344., top + 12., 31., 26., false)?;
                     text(
                         min,
                         382.,
@@ -270,7 +300,7 @@ impl Painter {
                         if row.on { GOLD } else { MUTED },
                         true,
                     )?;
-                    button("+", 435., top + 4., 31., 26., false)?;
+                    button("+", 435., top + 12., 31., 26., false)?;
                 } else {
                     text("Match", 383., top, 51., STEP, 13., MUTED, false)?;
                 }

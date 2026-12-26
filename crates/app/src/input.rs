@@ -84,7 +84,9 @@ impl Keys {
     }
 
     fn keyboard(&mut self, key: u16, up: bool, shortcut: Shortcut) -> Action {
-        self.key_event(key, up, shortcut, ctrl_only)
+        self.key_event(key, up, shortcut, || {
+            ctrl_only() || (key == VK_C && activation(Shortcut::Left, down))
+        })
     }
     fn key_event(
         &mut self,

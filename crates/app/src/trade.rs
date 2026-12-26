@@ -16,10 +16,11 @@ pub struct Search {
     corrupted: bool,
     filters: Vec<Filter>,
     // Text without a unique trade field stays local and cannot enter a query.
-    view_only: Vec<String>,
+    view_only: Vec<(String, crate::item::ModInfo)>,
 }
 #[derive(Clone)]
 struct Filter {
+    info: crate::item::ModInfo,
     label: String,
     text: String,
     field: Field,
@@ -30,6 +31,7 @@ struct Filter {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Field {
+    Pseudo(&'static str),
     Equipment(&'static str),
     Skill(&'static str),
     Stat(&'static str, u32),
@@ -83,6 +85,7 @@ fn affix(line: &str, weapon: bool) -> Option<Filter> {
 impl Filter {
     fn new(label: &str, text: &str, field: Field, roll: f64) -> Self {
         let mut f = Self {
+            info: Default::default(),
             label: label.into(),
             text: text.into(),
             field,
@@ -245,6 +248,7 @@ impl Search {
                 f.selected = true;
             }
         }
+        search.add_totals();
         Some(search)
     }
     pub fn hint(&self) -> String {
@@ -285,7 +289,9 @@ impl Search {
                 };
                 match f.field {
                     Field::Equipment(key) => equipment[key] = json!({"min":min}),
-                    Field::Skill(id) => stats.push(json!({"id":id,"value":{"min":min}})),
+                    Field::Skill(id) | Field::Pseudo(id) => {
+                        stats.push(json!({"id":id,"value":{"min":min}}))
+                    }
                     Field::Stat(source, id) => {
                         let mut stat = json!({"id":format!("{source}.stat_{id}")});
                         if f.roll > 0. {

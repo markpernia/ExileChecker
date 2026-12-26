@@ -42,6 +42,10 @@ Click **Edit filters** or press **Ctrl + Space** to edit the search. You can als
 - **Search listings** refreshes the card when Live asks is on. Otherwise, **Open filtered trade search** opens the official site. If a cooldown appears, your draft stays open.
 - **Reset** restores initial filters. **Cancel** or **Ctrl + Space** returns to the previous result. **Esc** closes the card. Copying another item starts a fresh comparison.
 
+For more detail, hover the item and press **Ctrl + Alt + C**, then open **Edit filters**. Prefix, suffix and tier badges appear when the copied text includes them. **Explicit** means the copy did not specify a prefix or suffix. **Augment** marks socketed bonuses.
+
+**Pseudo** filters let you search for total life, mana or individual resistances across supported rolls. A total from several modifiers has no single tier. Pseudo filters start unchecked. Uncheck the individual rolls if you only want to match the total.
+
 **Edit filters** shows the total row count. Use **‹** and **›** to browse the full list. **View only** marks copied modifiers that RuneRunner cannot match to a separate trade filter. These rows stay visible and do not affect the results.
 
 Unique items start with no modifier filters selected. Rare wands start with up to four filters at 90% across wand bases. Other rares start with up to three filters at 80%. When comparing another tool's results, check the listing mode, league, base, corruption, sockets and each minimum.
