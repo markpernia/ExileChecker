@@ -83,6 +83,26 @@ fn stat_line(s: &str) -> bool {
         .any(|p| s.starts_with(p))
 }
 
+// A unique can have several modifier groups before its flavour text. Judge
+// each later group as a whole so fixed lines next to numeric rolls survive.
+fn finish_section(item: &mut Item<'_>, start: usize) {
+    if item.rarity != Rarity::Unique || start == 0 || start == item.explicit.len() {
+        return;
+    }
+    let has_modifier = item.explicit[start..].iter().any(|line| {
+        line.bytes().any(|b| b.is_ascii_digit())
+            || line.ends_with("(desecrated)")
+            || line.ends_with("(fractured)")
+            || include_str!("trade/modifiers.txt").lines().any(|row| {
+                row.split_once('|')
+                    .is_some_and(|(template, _)| template.eq_ignore_ascii_case(line))
+            })
+    });
+    if !has_modifier {
+        item.explicit.truncate(start);
+    }
+}
+
 pub fn parse(input: &str) -> Option<Item<'_>> {
     if input.len() > 65536
         || input.chars().any(|c| {
@@ -138,8 +158,7 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
         augments: vec![],
     };
     let mut requirements = false;
-    let mut explicit_seen = false;
-    let mut flavour = false;
+    let mut section_start = 0;
     let mut in_stats = false;
     let mut body = false;
     for (i, line) in lines.enumerate() {
@@ -149,7 +168,8 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
         if line == "--------" {
             requirements = false;
             in_stats = false;
-            flavour = explicit_seen && rarity == Rarity::Unique;
+            finish_section(&mut item, section_start);
+            section_start = item.explicit.len();
             continue;
         }
         body = true;
@@ -239,20 +259,19 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
             {
                 item.properties.push((key, value));
             }
-            _ if !flavour
-                && item.level.is_some()
+            _ if item.level.is_some()
                 && rarity != Rarity::Normal
                 && (in_stats
                     || stat_line(line)
                     || matches!(rarity, Rarity::Rare | Rarity::Unique)) =>
             {
                 in_stats = true;
-                explicit_seen = true;
                 item.explicit.push(line);
             }
             _ => {}
         }
     }
+    finish_section(&mut item, section_start);
     if !body
         || (class == "Stackable Currency" && (rarity != Rarity::Currency || item.stack.is_none()))
     {
@@ -362,6 +381,19 @@ Corrupted";
         assert_eq!(i.augments.len(), 1);
         assert!(i.corrupted && !i.unidentified);
         assert!(i.summary()[1].ends_with("Corrupted"));
+    }
+    #[test]
+    fn unique_sections_keep_unmapped_lines_with_rolls_and_skip_prose() {
+        let text = "Item Class: Rings\nRarity: Unique\nSample\nGold Ring\n--------\nItem Level: 80\n--------\n+12 to Strength\n--------\nUncatalogued fixed effect\n+10 to maximum Life\n--------\nA line of flavour text.";
+        let item = parse(text).unwrap();
+        assert_eq!(
+            item.explicit,
+            [
+                "+12 to Strength",
+                "Uncatalogued fixed effect",
+                "+10 to maximum Life"
+            ]
+        );
     }
     #[test]
     fn unique_and_unidentified() {

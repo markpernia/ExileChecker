@@ -345,6 +345,50 @@ pub(crate) fn sample() -> Editor {
 mod tests {
     use super::*;
     #[test]
+    fn unique_modifiers_follow_separate_weapon_and_rune_sections() {
+        let text = "Item Class: One Hand Maces
+Rarity: Unique
+Trenchtimbre
+Runeforged Spiked Club
+--------
+Physical Damage: 90-175
+Attacks per Second: 1.60
+--------
+Sockets: S S
+--------
+Item Level: 79
+--------
+25% increased Melee Strike Range with this weapon
+--------
+Minions Gain 20% of their Physical Damage as Extra Lightning Damage (rune)
+--------
+Adds 15 to 25 Physical Damage
+28% increased Attack Speed
++2 to Level of all Minion Skills
+--------
+Increases and Reductions to Minion Attack Speed also affect you
+--------
+You cannot hear the trees.
+--------
+Corrupted";
+        let item = crate::item::parse(text).unwrap();
+        let s = Search::new(&item, "UniqueWeapons").unwrap();
+        assert_eq!(s.filter_count(), 8);
+        assert_eq!(s.row_count(), 8);
+        assert!(s.corrupted);
+        assert_eq!(s.selected_count(), 0);
+        assert!(
+            s.filters
+                .iter()
+                .any(|f| f.field == Field::Stat("explicit", 2293111154))
+        );
+        assert!(
+            s.filters
+                .iter()
+                .any(|f| f.field == Field::Stat("rune", 1433756169))
+        );
+    }
+    #[test]
     fn selectable_unique_mods_and_exact_query() {
         let mut e = sample();
         assert_eq!(e.search.selected_count(), 0);
