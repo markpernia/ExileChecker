@@ -1,0 +1,817 @@
+use std::{
+    io,
+    ptr::{null, null_mut},
+};
+use windows_sys::{
+    Win32::{
+        Foundation::*,
+        Graphics::Gdi::*,
+        System::LibraryLoader::GetModuleHandleW,
+        UI::{HiDpi::*, WindowsAndMessaging::*},
+    },
+    core::w,
+};
+
+use crate::settings::Display;
+mod icons;
+mod render;
+// Exercise the two text styles once during the opening delay. The DC is
+// memory-only and never reads the screen or becomes a visible window.
+pub fn prepare_fonts() {
+    thread_local! {static READY:std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+    if READY.replace(true) {
+        return;
+    }
+    render::prepare_fonts();
+    unsafe {
+        let dc = CreateCompatibleDC(null_mut());
+        if dc.is_null() {
+            return;
+        }
+        let bmp = CreateBitmap(160, 48, 1, 32, null());
+        if !bmp.is_null() {
+            let old = SelectObject(dc, bmp);
+            if !old.is_null() {
+                let label = RECT {
+                    left: 0,
+                    top: 0,
+                    right: 160,
+                    bottom: 48,
+                };
+                let mark = Mark {
+                    label,
+                    content_height: 48,
+                    scale: 1.,
+                    accent: 0xb5dcfa,
+                    warning: false,
+                    compact: None,
+                    lines: vec!["RuneRunner".into(), "Danger 1/5".into()],
+                };
+                let _ = render::draw(dc, &label, &[mark]);
+                SelectObject(dc, old);
+            }
+            DeleteObject(bmp);
+        }
+        DeleteDC(dc);
+    }
+}
+#[cfg(test)]
+pub fn direct_painted() -> bool {
+    render::PAINTED.get()
+}
+#[cfg(test)]
+pub fn reset_paint_flag() {
+    assert!(direct_painted());
+    render::PAINTED.set(false);
+}
+pub struct Overlay {
+    pub hwnd: HWND,
+    pub prices: crate::market::View,
+    display: Display,
+    pub pinned: bool,
+}
+use crate::{
+    planner::{self, Action, Preferences},
+    vision::Panel,
+};
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
+const CLEAR: u32 = 0x010203;
+struct Mark {
+    content_height: i32,
+    compact: Option<Compact>,
+    scale: f32,
+    warning: bool,
+    label: RECT,
+    lines: Vec<String>,
+    accent: u32,
+}
+struct Compact {
+    icons: [&'static str; 2],
+    tier: String,
+    reward: String,
+    hint: String,
+    price: String,
+    age: String,
+    danger: String,
+    high: bool,
+}
+impl Compact {
+    fn new(p: &planner::Pick, ui: Display, pinned: bool) -> Self {
+        let tr = |s: &str| {
+            if ui.language == 1 {
+                translate(s)
+            } else {
+                s.to_owned()
+            }
+        };
+        Self {
+            icons: p.icons,
+            tier: format!("{}{}", if pinned { "◆ " } else { "" }, tr(p.tier)),
+            reward: tr(&p.reward),
+            hint: tr(&p.hint),
+            price: p.price.clone(),
+            age: tr(&p.age),
+            high: p.high,
+            danger: if ui.danger == 3 {
+                String::new()
+            } else {
+                tr(&format!("Danger {}/{}", p.danger, p.maximum))
+            },
+        }
+    }
+    fn lines(&self) -> Vec<String> {
+        [
+            [&self.tier, &self.reward, &self.price],
+            [&self.danger, &self.hint, &self.age],
+        ]
+        .map(|row| {
+            row.into_iter()
+                .filter(|s| !s.is_empty())
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join("  ·  ")
+        })
+        .to_vec()
+    }
+    fn accent(&self) -> u32 {
+        match self.tier.trim_start_matches("◆ ") {
+            "BEST" | "MEJOR" => 0x79d6ff,
+            "TAKE" | "TOMAR" => 0xa3df9e,
+            "SKIP" | "OMITIR" => 0xaaa6a5,
+            _ => 0xc7c0ba,
+        }
+    }
+}
+thread_local! {static MARKS:std::cell::RefCell<Vec<Mark>>=const{std::cell::RefCell::new(Vec::new())};}
+
+#[cfg(test)]
+pub fn displayed_labels() -> Vec<String> {
+    MARKS.with_borrow(|marks| marks.iter().map(|m| m.lines.join(" ")).collect())
+}
+
+#[cfg(test)]
+pub fn card_bounds() -> Vec<(i32, i32)> {
+    MARKS.with_borrow(|marks| {
+        marks
+            .iter()
+            .map(|m| (m.label.top, m.label.bottom))
+            .collect()
+    })
+}
+
+// Prefer free space outside the list. Narrow windows use the reward column.
+#[cfg(test)]
+fn placement(x: i32, strip: i32, frame: i32) -> (i32, i32, i32) {
+    place(x, strip, frame, Display::default())
+}
+fn place(x: i32, strip: i32, frame: i32, ui: Display) -> (i32, i32, i32) {
+    let gap = strip / 28;
+    let room = (strip * 4 / 5 * ui.percent() / 100)
+        .min((frame - x - strip - gap).max(x - gap).max(strip * 3 / 5));
+    if (ui.position == 2 || (ui.position == 0 && x > frame - x - strip)) && x >= gap + room {
+        (x - gap - room, gap + room, strip + gap + room)
+    } else if frame - x - strip >= gap + room {
+        (x, 0, strip + gap + room)
+    } else if x >= gap + room {
+        (x - gap - room, gap + room, strip + gap + room)
+    } else {
+        (x, 0, strip)
+    }
+}
+
+fn label(
+    matches: &[crate::recognition::Match],
+    prefs: &Preferences,
+    prices: &crate::market::View,
+    resolved: Option<&str>,
+) -> (Vec<String>, u32) {
+    if !prefs.names_only
+        && let Some(a) = planner::evaluate_at(
+            matches,
+            &prefs.targets,
+            prices,
+            crate::market::now(),
+            resolved,
+        )
+    {
+        let color = match a.action {
+            Action::Keep => 0x9be5ad,
+            Action::Chase => 0x8ddafd,
+            Action::Propagate => 0xf2d595,
+            Action::Skip => 0xb3ada9,
+            Action::Review => 0x91bcff,
+        };
+        return (a.lines(), color);
+    }
+    let unknown = matches.iter().any(|m| m.name.is_none());
+    let per_line = if matches.len() > 4 {
+        matches.len().div_ceil(2)
+    } else {
+        4
+    };
+    let mut lines: Vec<String> = matches
+        .chunks(per_line)
+        .map(|part| {
+            part.iter()
+                .map(|m| m.name.unwrap_or("Unknown"))
+                .collect::<Vec<_>>()
+                .join("  ·  ")
+        })
+        .collect();
+    if unknown && !prefs.names_only {
+        lines.insert(0, "Uncertain rune  ·  Scan again".to_owned());
+    }
+    (lines, if unknown { 0x86c1ff } else { 0xc3e6fa })
+}
+
+unsafe fn draw_label(dc: HDC, brush: HBRUSH, mark: &Mark) {
+    let mut r = mark.label;
+    let h = mark.content_height.min(r.bottom - r.top);
+    let line_height = h / mark.lines.len() as i32;
+    unsafe {
+        SetDCBrushColor(dc, 0x15141b);
+        FillRect(dc, &r, brush);
+        SetDCBrushColor(dc, mark.accent);
+        FrameRect(dc, &r, brush);
+        r.top += (r.bottom - r.top - h) / 2;
+        SetBkMode(dc, TRANSPARENT as i32);
+        SetTextColor(dc, mark.accent);
+        r.left += h / 5;
+        r.right -= h / 5;
+        for (i, line) in mark.lines.iter().enumerate() {
+            if i > 0 {
+                SetTextColor(dc, 0xd8dfe9);
+            }
+            let text: Vec<u16> = line.encode_utf16().collect();
+            let mut size = (line_height * 4 / 5).min(h * 2 / 5).max(10);
+            loop {
+                let font = CreateFontW(-size, 0, 0, 0, 500, 0, 0, 0, 1, 0, 0, 5, 0, w!("Segoe UI"));
+                let prev = SelectObject(dc, font);
+                let mut measured = SIZE::default();
+                GetTextExtentPoint32W(dc, text.as_ptr(), text.len() as i32, &mut measured);
+                let fits = measured.cx <= r.right - r.left || size <= 10;
+                if fits {
+                    r.bottom = r.top + line_height;
+                    DrawTextW(
+                        dc,
+                        text.as_ptr(),
+                        text.len() as i32,
+                        &mut r,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+                    );
+                }
+                SelectObject(dc, prev);
+                DeleteObject(font);
+                if fits {
+                    break;
+                }
+                size = (size * (r.right - r.left) / measured.cx)
+                    .min(size - 1)
+                    .max(10);
+            }
+            r.top += line_height;
+        }
+    }
+}
+
+unsafe fn outlines(dc: HDC, rect: &RECT, brush: HBRUSH) -> bool {
+    MARKS.with_borrow(|marks| {
+        if marks.is_empty() {
+            return false;
+        }
+        unsafe {
+            if render::draw(dc, rect, marks).is_ok() {
+                return true;
+            }
+            SetDCBrushColor(dc, CLEAR);
+            FillRect(dc, rect, brush);
+            for mark in marks {
+                draw_label(dc, brush, mark);
+            }
+        }
+        true
+    })
+}
+
+fn layout(origin: POINT, width: i32, height: i32, dpi: u32) -> (i32, i32, i32, i32) {
+    let scale = |v: i32| v * dpi.clamp(96, 480) as i32 / 96;
+    let w = scale(316).min(width);
+    let h = scale(48).min(height);
+    (
+        origin.x + (width - w) / 2,
+        // Keep the banner above the bottom HUD and inside short windows.
+        origin.y + (height - h - (height / 10).max(scale(16))).max(0),
+        w,
+        h,
+    )
+}
+
+unsafe extern "system" fn paint(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> isize {
+    // SAFETY: Each GDI object is restored before deletion; drawing is scoped
+    // to the paint transaction supplied by Windows.
+    unsafe {
+        match msg {
+            WM_NCHITTEST => HTTRANSPARENT as isize,
+            WM_ERASEBKGND => 1,
+            WM_MOUSEACTIVATE => MA_NOACTIVATE as isize,
+            WM_PAINT => {
+                let mut ps = PAINTSTRUCT::default();
+                let dc = BeginPaint(hwnd, &mut ps);
+                let mut rect = RECT::default();
+                GetClientRect(hwnd, &mut rect);
+                let brush = GetStockObject(DC_BRUSH) as HBRUSH;
+                outlines(dc, &rect, brush);
+                EndPaint(hwnd, &ps);
+                0
+            }
+            _ => DefWindowProcW(hwnd, msg, wp, lp),
+        }
+    }
+}
+
+impl Overlay {
+    pub fn configure(&mut self, ui: Display) {
+        if self.display != ui {
+            unsafe {
+                SetLayeredWindowAttributes(self.hwnd, CLEAR, ui.alpha(), LWA_ALPHA | LWA_COLORKEY);
+            }
+            self.display = ui;
+        }
+    }
+    pub fn new() -> io::Result<Self> {
+        icons::init();
+        // SAFETY: One class and one overlay per application, owned by the UI thread.
+        unsafe {
+            let cls = WNDCLASSW {
+                lpfnWndProc: Some(paint),
+                lpszClassName: w!("RuneRunner.Overlay"),
+                hInstance: GetModuleHandleW(null()),
+                ..Default::default()
+            };
+            if RegisterClassW(&cls) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let window = CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                cls.lpszClassName,
+                null(),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                null_mut(),
+                null_mut(),
+                cls.hInstance,
+                null(),
+            );
+            if window.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            let overlay = Self {
+                hwnd: window,
+                prices: Default::default(),
+                display: Default::default(),
+                pinned: false,
+            };
+            if SetLayeredWindowAttributes(window, CLEAR, 238, LWA_ALPHA | LWA_COLORKEY) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(overlay)
+        }
+    }
+    pub fn show(&self, game: HWND, label: &str) {
+        self.present(game, label, game);
+    }
+    pub(super) fn present(&self, game: HWND, label: &str, expected_focus: HWND) {
+        MARKS.with_borrow_mut(Vec::clear);
+        // Use physical client coordinates, including negative monitor origins.
+        unsafe {
+            let mut r = RECT::default();
+            let mut p = POINT::default();
+            if GetClientRect(game, &mut r) == 0
+                || r.right < 160
+                || r.bottom < 48
+                || ClientToScreen(game, &mut p) == 0
+            {
+                return;
+            }
+            let (x, y, w, h) = layout(p, r.right, r.bottom, GetDpiForWindow(game));
+            let label = if self.display.language == 1 {
+                translate(label)
+            } else {
+                label.to_owned()
+            };
+            MARKS.with_borrow_mut(|marks| {
+                marks.push(Mark {
+                    compact: None,
+                    content_height: h,
+                    label: RECT {
+                        left: 0,
+                        top: 0,
+                        right: w,
+                        bottom: h,
+                    },
+                    lines: vec![format!("RuneRunner  ·  {label}")],
+                    scale: 1.,
+                    accent: 0xb5dcfa,
+                    warning: false,
+                })
+            });
+            if GetForegroundWindow() != expected_focus {
+                return;
+            }
+            SetWindowPos(
+                self.hwnd,
+                HWND_TOPMOST,
+                x,
+                y,
+                w,
+                h,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+            InvalidateRect(self.hwnd, null(), 0);
+            UpdateWindow(self.hwnd);
+        }
+    }
+    pub fn mark(&self, game: HWND, width: u32, height: u32, panel: &Panel, prefs: &Preferences) {
+        self.mark_window(game, width, height, panel, game, prefs)
+    }
+    pub(super) fn mark_window(
+        &self,
+        game: HWND,
+        width: u32,
+        height: u32,
+        panel: &Panel,
+        expected: HWND,
+        prefs: &Preferences,
+    ) {
+        let Some(first) = panel.rows.first() else {
+            return;
+        };
+        let Some(last) = panel.rows.last() else {
+            return;
+        };
+        // WGC includes the non-client area for decorated windows. Match its
+        // physical bounds before drawing, so a resize cannot shift the boxes.
+        unsafe {
+            let mut r = RECT::default();
+            let matches = |r: RECT| {
+                (r.right - r.left).abs_diff(width as i32) <= 2
+                    && (r.bottom - r.top).abs_diff(height as i32) <= 2
+            };
+            if DwmGetWindowAttribute(
+                game,
+                DWMWA_EXTENDED_FRAME_BOUNDS as u32,
+                (&mut r as *mut RECT).cast(),
+                size_of::<RECT>() as u32,
+            ) < 0
+                || !matches(r)
+            {
+                let mut origin = POINT::default();
+                if GetClientRect(game, &mut r) == 0
+                    || !matches(r)
+                    || ClientToScreen(game, &mut origin) == 0
+                {
+                    return;
+                }
+                r.left = origin.x;
+                r.top = origin.y;
+            }
+            if GetForegroundWindow() != expected {
+                return;
+            }
+            let strip = first.width as i32;
+            let (origin, offset, total) = place(first.x as i32, strip, width as i32, self.display);
+            let picks = if prefs.names_only || self.display.detailed {
+                Vec::new()
+            } else {
+                planner::picks(
+                    &panel.readings,
+                    &prefs.targets,
+                    &self.prices,
+                    crate::market::now(),
+                    &panel.resolved,
+                )
+            };
+            let unchanged = MARKS.with_borrow_mut(|marks| {
+                let previous = std::mem::take(marks);
+                for (row, matches) in panel.rows.iter().zip(&panel.readings) {
+                    let top = (row.y - first.y) as i32;
+                    let bottom = top + row.height as i32;
+                    let icons = (row.width * row.slots / 12) as i32;
+                    let (left, right) = if total == strip {
+                        ((icons + 4).min(strip / 2), strip - 2)
+                    } else if offset == 0 {
+                        (strip + strip / 28, total)
+                    } else {
+                        (0, offset - strip / 28)
+                    };
+                    let pick = picks.get(marks.len()).and_then(Option::as_ref);
+                    let compact = pick
+                        .map(|p| Compact::new(p, self.display, self.pinned && marks.is_empty()));
+                    let (mut lines, accent) = if let Some(c) = &compact {
+                        (c.lines(), c.accent())
+                    } else {
+                        label(
+                            matches,
+                            prefs,
+                            &self.prices,
+                            panel.resolved.get(marks.len()).copied().flatten(),
+                        )
+                    };
+                    let mut warning = false;
+                    if let Some(p) = pick {
+                        warning =
+                            p.danger * 100 >= p.maximum * [80, 60, 100, 101][self.display.danger];
+                    } else if let Some((head, danger)) = lines[0].rsplit_once("  ·  Danger ") {
+                        if let Some((a, b)) = danger.split_once('/') {
+                            let ratio = a.parse::<u32>().unwrap_or(0) * 100
+                                / b.parse::<u32>().unwrap_or(1).max(1);
+                            warning = ratio >= [80, 60, 100, 101][self.display.danger];
+                        }
+                        if self.display.danger == 3 {
+                            lines[0] = head.to_owned();
+                        }
+                    }
+                    if compact.is_none() && self.pinned && marks.is_empty() {
+                        lines[0].insert_str(0, "◆ ");
+                    }
+                    if compact.is_none() && self.display.language == 1 {
+                        for line in &mut lines {
+                            *line = translate(line);
+                        }
+                    }
+                    marks.push(Mark {
+                        compact,
+                        content_height: row.glyph_height() as i32,
+                        scale: self.display.percent() as f32 / 100.,
+                        warning,
+                        label: RECT {
+                            left,
+                            top,
+                            right,
+                            bottom,
+                        },
+                        lines,
+                        accent,
+                    });
+                }
+                previous.len() == marks.len()
+                    && previous.iter().zip(marks).all(|(a, b)| {
+                        a.lines == b.lines
+                            && a.content_height == b.content_height
+                            && a.accent == b.accent
+                            && a.warning == b.warning
+                            && a.scale == b.scale
+                            && a.compact.as_ref().map(|c| c.icons)
+                                == b.compact.as_ref().map(|c| c.icons)
+                            && a.label.left == b.label.left
+                            && a.label.right == b.label.right
+                            && a.label.top == b.label.top
+                            && a.label.bottom == b.label.bottom
+                            && a.compact.as_ref().map(|c| c.high)
+                                == b.compact.as_ref().map(|c| c.high)
+                    })
+            });
+            let mut current = RECT::default();
+            if unchanged
+                && IsWindowVisible(self.hwnd) != 0
+                && GetWindowRect(self.hwnd, &mut current) != 0
+                && current.left == r.left + origin
+                && current.top == r.top + first.y as i32
+                && current.right - current.left == total
+            {
+                return;
+            }
+            SetWindowPos(
+                self.hwnd,
+                HWND_TOPMOST,
+                r.left + origin,
+                r.top + first.y as i32,
+                total,
+                (last.y + last.height - first.y) as i32,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+            InvalidateRect(self.hwnd, null(), 0);
+            UpdateWindow(self.hwnd);
+        }
+    }
+    pub fn hide(&self) {
+        unsafe {
+            ShowWindow(self.hwnd, SW_HIDE);
+        }
+    }
+}
+impl Drop for Overlay {
+    fn drop(&mut self) {
+        unsafe {
+            DestroyWindow(self.hwnd);
+        }
+    }
+}
+
+#[test]
+fn secondary_monitor_and_scaling() {
+    assert_eq!(
+        layout(POINT { x: -1920, y: -100 }, 1920, 1080, 144),
+        (-1197, 800, 474, 72)
+    );
+    assert_eq!(layout(POINT { x: 0, y: 0 }, 240, 64, 192), (0, 0, 240, 64));
+}
+
+#[test]
+fn banner_is_bottom_centered_at_common_resolutions() {
+    for (width, height, dpi) in [(1920, 1080, 96), (3440, 1440, 120), (3840, 2160, 192)] {
+        let (x, y, w, h) = layout(POINT { x: 0, y: 0 }, width, height, dpi);
+        assert!((x * 2 + w - width).abs() <= 1);
+        assert_eq!(height - y - h, height / 10);
+    }
+}
+
+#[test]
+fn label_placement_stays_inside_window() {
+    for (x, frame) in [(50, 1920), (1150, 1920), (30, 760)] {
+        let (origin, offset, width) = placement(x, 650, frame);
+        assert_eq!(origin + offset, x);
+        assert!(origin >= 0 && origin + width <= frame);
+        assert_eq!(width > 650, frame > 760);
+    }
+}
+
+#[test]
+fn overlay_uses_recognized_row_without_guessing() {
+    use crate::recognition::Match;
+    let mut prefs = Preferences::default();
+    let mut row = ["Vision", "Ward", "Electrocuting", "Stone"].map(|name| Match {
+        name: Some(name),
+        score: 0.9,
+        margin: 0.2,
+    });
+    let (review, _) = label(&row, &prefs, &Default::default(), None);
+    assert!(review[0].starts_with("CHECK"));
+    assert!(review[1].contains("Annihilation") && review[1].contains("Heart"));
+    prefs.names_only = true;
+    assert_eq!(
+        label(&row, &prefs, &Default::default(), None).0[0],
+        "Vision  ·  Ward  ·  Electrocuting  ·  Stone"
+    );
+    prefs.names_only = false;
+    row[1] = Match::default();
+    let (lines, _) = label(&row, &prefs, &Default::default(), None);
+    assert!(lines[0].contains("Scan again"));
+    assert!(lines[1].contains("Unknown"));
+    assert!(!lines.join(" ").contains("Danger"));
+}
+
+fn translate(s: &str) -> String {
+    let mut out = s.to_owned();
+    for (from, to) in [
+        ("BEST", "MEJOR"),
+        ("TAKE", "TOMAR"),
+        ("Below minimum", "Bajo el mínimo"),
+        ("Target recipe matched", "Objetivo conseguido"),
+        ("Verify the reward in game", "Verifica la recompensa"),
+        ("KEEP", "GUARDAR"),
+        ("CHASE", "BUSCAR"),
+        ("SPREAD", "PROPAGAR"),
+        ("SKIP", "OMITIR"),
+        ("CHECK", "REVISAR"),
+        ("Danger", "Peligro"),
+        ("Unknown", "Desconocida"),
+        ("Uncertain rune", "Runa dudosa"),
+        ("Scan again", "Repetir"),
+        ("Next ", "Sigue "),
+        ("Need ", "Falta "),
+        ("No exact recipe", "Sin receta exacta"),
+        ("Avoid spreading ", "No propagar "),
+        ("Spread ", "Propagar "),
+        ("Random ·", "Al azar ·"),
+        ("possible rewards", "recompensas posibles"),
+        ("Verify level in game", "Verifica el nivel"),
+        ("stale", "anterior"),
+        ("Reading runes…", "Leyendo runas…"),
+        ("No Runeshape list found", "Lista no encontrada"),
+        ("Capture unavailable", "Captura no disponible"),
+    ] {
+        out = out.replace(from, to);
+    }
+    out
+}
+
+#[test]
+#[ignore = "render synthetic cards into a local development preview"]
+fn card_preview() {
+    let rows = [
+        (
+            "BEST",
+            "3× Greater Exalted Orb",
+            "★ Target recipe matched",
+            "15.9 ex",
+            "<1m",
+            9,
+        ),
+        (
+            "TAKE",
+            "★ Ward Rune",
+            "Target recipe matched",
+            "5.3 ex",
+            "12m",
+            6,
+        ),
+        ("—", "Mind Rune", "Avoid spreading Fire", "N/A", "", 16),
+        (
+            "—",
+            "2 possible rewards",
+            "Unique Staff / Unique Wand",
+            "",
+            "",
+            5,
+        ),
+        (
+            "—",
+            "Warding Rune of Annihilation",
+            "Avoid spreading Life",
+            "2.45 div",
+            "stale",
+            17,
+        ),
+    ];
+    let marks: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .map(|(i, &(tier, reward, hint, price, age, danger))| {
+            let top = [0, 108, 171, 234, 297][i];
+            let c = Compact::new(
+                &planner::Pick {
+                    icons: match i {
+                        0 => ["Greater Exalted Orb", ""],
+                        1 => ["Ward Rune", ""],
+                        2 => ["Mind Rune", ""],
+                        3 => ["Unique Staff", "Unique Wand"],
+                        _ => ["Warding Rune of Annihilation", ""],
+                    },
+                    tier,
+                    reward: reward.into(),
+                    hint: hint.into(),
+                    price: price.into(),
+                    age: age.into(),
+                    danger,
+                    maximum: 20,
+                    high: i == 0,
+                },
+                Display::default(),
+                false,
+            );
+            Mark {
+                content_height: 52,
+                label: RECT {
+                    left: 0,
+                    top,
+                    right: 516,
+                    bottom: top + if i == 0 { 98 } else { 52 },
+                },
+                lines: c.lines(),
+                accent: c.accent(),
+                compact: Some(c),
+                scale: 1.,
+                warning: danger >= 16,
+            }
+        })
+        .collect();
+    unsafe {
+        let dc = CreateCompatibleDC(null_mut());
+        let mut bits = null_mut();
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: 516,
+                biHeight: -349,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        assert!(!bitmap.is_null());
+        let old = SelectObject(dc, bitmap);
+        render::draw(
+            dc,
+            &RECT {
+                left: 0,
+                top: 0,
+                right: 516,
+                bottom: 349,
+            },
+            &marks,
+        )
+        .unwrap();
+        GdiFlush();
+        let pixels = std::slice::from_raw_parts(bits.cast::<u8>(), 516 * 349 * 4);
+        std::fs::write("../../target/cards.bgra", pixels).unwrap();
+        SelectObject(dc, old);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+    }
+}

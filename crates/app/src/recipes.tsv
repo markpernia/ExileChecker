@@ -1,0 +1,324 @@
+Alloys	Runic Alloy	1	fixed	Adaptive Rebirth
+Currency	Arcanist's Etcher	4	fixed	Tidal Adaptive
+Currency	Arcanist's Etcher	2	fixed	Lightning Arcane
+Currency	Armourer's Scrap	4	fixed	Moon Adaptive
+Currency	Armourer's Scrap	2	fixed	Cold Stone
+Currency	Artificer's Orb	2	fixed	Volcanic Vision
+Currency	Artificer's Orb	1	fixed	Arcane Tempest
+Currency	Blacksmith's Whetstone	4	fixed	Rage Adaptive
+Currency	Exalted Orb	1	fixed	Adaptive Protective
+Currency	Gemcutter's Prism	1	fixed	Sky Celestial
+Currency	Glassblower's Bauble	1	fixed	Earth Celestial
+Currency	Orb of Augmentation	2	fixed	Prismatic Tidal
+Currency	Orb of Augmentation	1	fixed	Tempest Lightning
+Currency	Orb of Transmutation	2	fixed	Prismatic Moon
+Currency	Orb of Transmutation	1	fixed	Tempest Cold
+Currency	Regal Orb	2	fixed	Cyclonic Celestial
+Currency	Regal Orb	1	fixed	Adaptive Moon
+Gems	Uncut Skill Gem	1	fixed	Momentum Fire
+Gems	Uncut Spirit Gem	1	fixed	Prismatic Celestial
+Gems	Uncut Support Gem	1	fixed	Momentum Stone
+Runes	Adept Rune	1	fixed	Moon Vision
+Runes	Blacksmith's Whetstone	2	fixed	Fire Stone
+Runes	Body Rune	1	fixed	Protective Volcanic
+Runes	Desert Rune	1	fixed	Rage Cyclonic
+Runes	Glacial Rune	1	fixed	Moon Cyclonic
+Runes	Inspiration Rune	1	fixed	Electrocuting Protective
+Runes	Iron Rune	1	fixed	Protective Cyclonic
+Runes	Lesser Adept Rune	1	fixed	Cold Tempest
+Runes	Lesser Body Rune	1	fixed	Stone Electrocuting
+Runes	Lesser Charging Rune	1	fixed	Cyclonic Tidal
+Runes	Lesser Desert Rune	1	fixed	Fire Momentum
+Runes	Lesser Glacial Rune	1	fixed	Cold Momentum
+Runes	Lesser Inspiration Rune	1	fixed	Rebirth Cold
+Runes	Lesser Iron Rune	1	fixed	Stone Momentum
+Runes	Lesser Mind Rune	1	fixed	Arcane Electrocuting
+Runes	Lesser Rebirth Rune	1	fixed	Rebirth Moon
+Runes	Lesser Resolve Rune	1	fixed	Lightning Tempest
+Runes	Lesser Robust Rune	1	fixed	Fire Tempest
+Runes	Lesser Stone Rune	1	fixed	Stone Cold
+Runes	Lesser Storm Rune	1	fixed	Lightning Momentum
+Runes	Lesser Vision Rune	1	fixed	Rebirth Electrocuting
+Runes	Lesser Ward Rune	1	fixed	Arcane Moon
+Runes	Mind Rune	1	fixed	Volcanic Fire
+Runes	Rebirth Rune	1	fixed	Vision Protective
+Runes	Resolve Rune	1	fixed	Tidal Vision
+Runes	Robust Rune	1	fixed	Rage Vision
+Runes	Stone Rune	1	fixed	Protective Tidal
+Runes	Storm Rune	1	fixed	Tidal Cyclonic
+Runes	Vision Rune	1	fixed	Vision Protective
+Runes	Ward Rune	1	fixed	Volcanic Fire
+Alloys	Adaptive Alloy	1	fixed	Earth Rebirth Stone
+Alloys	Expansive Alloy	1	fixed	Volcanic Rebirth Tidal
+Alloys	Protective Alloy	1	fixed	Sky Rebirth Bloodletting
+Alloys	Runic Alloy	2	fixed	Vision Rebirth Prismatic
+Currency	Arcanist's Etcher	6	fixed	Tidal Adaptive Volcanic
+Currency	Armourer's Scrap	6	fixed	Moon Adaptive Cold
+Currency	Artificer's Orb	3	fixed	Stone Vision Prismatic
+Currency	Blacksmith's Whetstone	6	fixed	Rage Adaptive Bloodletting
+Currency	Chaos Orb	1	fixed	Adaptive Tidal Bloodletting
+Currency	Exalted Orb	2	fixed	Adaptive Arcane Tidal
+Currency	Glassblower's Bauble	2	fixed	Prismatic Toxic Tidal
+Currency	Greater Orb of Augmentation	1	fixed	Momentum Life Tempest
+Currency	Greater Orb of Transmutation	1	fixed	Momentum Life Cold
+Currency	Lesser Jeweller's Orb	1	fixed	Prismatic Arcane Cyclonic
+Currency	Orb of Alchemy	1	fixed	Adaptive Rebirth Prismatic
+Currency	Regal Orb	3	fixed	Earth Arcane Tidal
+Currency	Thaumaturgic Flux (Level 10)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 11)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 12)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 13)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 14)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 15)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 16)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 17)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 18)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 5)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 6)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 7)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 8)	1	fixed	Earth Ward Stone
+Currency	Thaumaturgic Flux (Level 9)	1	fixed	Earth Ward Stone
+Currency	Verisium Pile	1	fixed	Cyclonic Sky Ward
+Gems	Animus Splinters	1	fixed	Cold Sky Tempest
+Gems	Bitter Dead	1	fixed	Rebirth Cold Ward
+Gems	Concussive Runes	1	fixed	Cyclonic Prismatic Moon
+Gems	Conductive Runes	1	fixed	Cyclonic Lightning Vision
+Gems	Detonate Living	1	fixed	Cyclonic Cold Celestial
+Gems	Eternal March	1	fixed	Cyclonic Cold Protective
+Gems	Explosive Transmutation	1	fixed	Cold Sky Fire
+Gems	Fist Of Kalguur	1	fixed	Bloodletting Sky Rage
+Gems	Fragments Of The Past	1	fixed	Cyclonic Tidal Lightning
+Gems	Frostflame Nova	1	fixed	Cyclonic Cold Fire
+Gems	Gemcutter's Prism	2	fixed	Prismatic Celestial Bond
+Gems	Grim Pillars	1	fixed	Volcanic Cold Ward
+Gems	Hollow Shell	1	fixed	Arcane Sky Earth
+Gems	Powered by Verisium	1	fixed	Arcane Earth Ward
+Gems	Rain of Blades	1	fixed	Arcane Sky Tempest
+Gems	Remnants of Kalguur	1	fixed	Sky Tidal Ward
+Gems	Repulsion	1	fixed	Cyclonic Earth Protective
+Gems	Runeforged Blades	1	fixed	Volcanic Electrocuting Ward
+Gems	Runic Extraction	1	fixed	Rebirth Sky Cyclonic
+Gems	Runic Infusion	1	fixed	Electrocuting Sky Tempest
+Gems	Scouring Flame	1	fixed	Volcanic Fire Ward
+Gems	Verisium Manifestations	1	fixed	Rebirth Rage Ward
+Gems	Voltaic Barrier	1	fixed	Ward Sky Lightning
+Gems	Wardbound Minions	1	fixed	Tempest Sky Cyclonic
+Runes	Charging Rune	1	fixed	Sky Tidal Stone
+Runes	Greater Adept Rune	1	fixed	Moon Vision Lightning
+Runes	Greater Body Rune	1	fixed	Protective Volcanic Stone
+Runes	Greater Charging Rune	1	fixed	Protective Ward Fire
+Runes	Greater Desert Rune	1	fixed	Rage Cyclonic Earth
+Runes	Greater Glacial Rune	1	fixed	Moon Cyclonic Rage
+Runes	Greater Inspiration Rune	1	fixed	Electrocuting Protective Rebirth
+Runes	Greater Iron Rune	1	fixed	Protective Cyclonic Celestial
+Runes	Greater Mind Rune	1	fixed	Volcanic Fire Rebirth
+Runes	Greater Rebirth Rune	1	fixed	Vision Protective Rebirth
+Runes	Greater Resolve Rune	1	fixed	Tidal Vision Earth
+Runes	Greater Robust Rune	1	fixed	Rage Vision Rage
+Runes	Greater Stone Rune	1	fixed	Protective Tidal Celestial
+Runes	Greater Storm Rune	1	fixed	Tidal Cyclonic Vision
+Runes	Greater Vision Rune	1	fixed	Vision Protective Cold
+Runes	Greater Ward Rune	1	fixed	Protective Ward Lightning
+Runes	Warding Rune of Courage	1	fixed	Cold Ward Electrocuting
+Runes	Warding Rune of Desperation	1	fixed	Bloodletting Stone Electrocuting
+Runes	Warding Rune of Disintegration	1	fixed	Cold Stone Electrocuting
+Runes	Warding Rune of Nourishment	1	fixed	Rebirth Stone Electrocuting
+Runes	Warding Rune of Protection	1	fixed	Vision Protective Electrocuting
+Runes	Warding Rune of Reinforcement	1	fixed	Lightning Ward Electrocuting
+Uniques	Unique Body Armour	1	fixed	Celestial Prismatic Wisdom
+Uniques	Unique Boots	1	fixed	Celestial Lightning Wisdom
+Uniques	Unique Gloves	1	fixed	Celestial Lightning Wisdom
+Uniques	Unique Helmet	1	fixed	Celestial Tempest Wisdom
+Alloys	Cyclonic Alloy	1	fixed	Rage Rebirth Tidal Cyclonic
+Currency	Chaos Orb	2	fixed	Adaptive Oath Fire Rebirth
+Currency	Divine Orb	1	fixed	Death Soul Power Life
+Currency	Exalted Orb	3	fixed	Adaptive Moon Soul Cyclonic
+Currency	Gemcutter's Prism	3	fixed	Prismatic Soul Vision Volcanic
+Currency	Glassblower's Bauble	3	fixed	Prismatic Toxic Tidal Volcanic
+Currency	Greater Chaos Orb	1	fixed	Oath Electrocuting Rage Volcanic
+Currency	Greater Exalted Orb	1	fixed	Oath Arcane Bond Prismatic
+Currency	Greater Jeweller's Orb	1	fixed	Prismatic Oath Adaptive Cyclonic
+Currency	Greater Regal Orb	1	fixed	Oath Cyclonic Life Moon
+Currency	Orb of Alchemy	3	fixed	Adaptive Moon Tidal Electrocuting
+Gems	Animus Exchange	1	fixed	Cyclonic Prismatic Electrocuting Ward
+Gems	Healing Runes	1	fixed	Electrocuting Prismatic Protective Ward
+Gems	Leylines	1	fixed	Lightning Celestial Rebirth Ward
+Gems	Runic Reprieve	1	fixed	Bloodletting Prismatic Rebirth Ward
+Gems	Skyfall	1	fixed	Tempest Celestial Protective Ward
+Gems	Triskelion Cascade	1	fixed	Cold Celestial Stone Ward
+Runes	Ancient Rune of Animosity	1	fixed	Volcanic Momentum Rage Opulent
+Runes	Ancient Rune of Control	1	fixed	Earth Adaptive Moon Opulent
+Runes	Ancient Rune of Decay	1	fixed	Toxic Adaptive Arcane Opulent
+Runes	Ancient Rune of Detonation	1	fixed	Toxic Adaptive Tempest Opulent
+Runes	Ancient Rune of Discovery	1	fixed	Toxic Celestial Sky Opulent
+Runes	Ancient Rune of Dueling	1	fixed	Volcanic Earth Stone Opulent
+Runes	Ancient Rune of Prowess	1	fixed	Sky Momentum Arcane Opulent
+Runes	Ancient Rune of Retaliation	1	fixed	Volcanic Sky Momentum Opulent
+Runes	Ancient Rune of Shattering	1	fixed	Toxic Tidal Lightning Opulent
+Runes	Ancient Rune of Splinters	1	fixed	Moon Tempest Lightning Opulent
+Runes	Ancient Rune of the Horde	1	fixed	Volcanic Bloodletting Momentum Opulent
+Runes	Ancient Rune of the Titan	1	fixed	Toxic Bloodletting Rage Opulent
+Runes	Ancient Rune of Witchcraft	1	fixed	Arcane Bloodletting Celestial Opulent
+Runes	Rune of Accumulation	1	fixed	Earth Cyclonic Fire Moon
+Runes	Rune of Confrontation	1	fixed	Sky Tidal Electrocuting Tempest
+Runes	Rune of Consistency	1	fixed	Sky Cyclonic Momentum Vision
+Runes	Rune of Culmination	1	fixed	Moon Prismatic Cold Life
+Runes	Rune of Foundations	1	fixed	Arcane Cyclonic Fire Protective
+Runes	Rune of Reach	1	fixed	Arcane Momentum Lightning Vision
+Runes	Rune of Renown	1	fixed	Arcane Electrocuting Fire Life
+Runes	Rune of the Blossom	1	fixed	Moon Cyclonic Lightning Protective
+Runes	Rune of the Hunt	1	fixed	Earth Electrocuting Cold Volcanic
+Runes	Rune of the Prism	1	fixed	Sky Electrocuting Fire Protective
+Runes	Rune of Vital Flame	1	fixed	Volcanic Lightning Earth Tempest
+Runes	Rune of Vitality	1	fixed	Moon Electrocuting Cold Adaptive
+Runes	Warding Rune of Annihilation	1	fixed	Vision Ward Electrocuting Stone
+Runes	Warding Rune of Glancing	1	fixed	Tidal Ward Protective Stone
+Runes	Warding Rune of Heart	1	fixed	Electrocuting Ward Vision Stone
+Runes	Warding Rune of Salvaging	1	fixed	Cyclonic Ward Moon Stone
+Runes	Warding Rune of Stability	1	fixed	Cold Ward Arcane Stone
+Runes	Warding Rune of Symbiosis	1	fixed	Tempest Ward Life Stone
+Uniques	Unique Amulet	1	fixed	Celestial Cold Fire Wisdom
+Uniques	Unique Belt	1	fixed	Celestial Bond Ward Wisdom
+Uniques	Unique Bow	1	fixed	Celestial Vision Wisdom Momentum
+Uniques	Unique Crossbow	1	fixed	Celestial Electrocuting Wisdom Momentum
+Uniques	Unique Focus	1	fixed	Celestial Protective Wisdom Arcane
+Uniques	Unique Jewellery	1	fixed	Toxic Moon Wisdom Cyclonic
+Uniques	Unique One Hand Mace	1	fixed	Celestial Rage Wisdom Arcane
+Uniques	Unique Quarterstaff	1	fixed	Celestial Rage Wisdom Adaptive
+Uniques	Unique Quiver	1	fixed	Celestial Protective Wisdom Rage
+Uniques	Unique Ring	1	fixed	Celestial Sky Cold Wisdom
+Uniques	Unique Sceptre	1	fixed	Celestial Protective Wisdom Arcane
+Uniques	Unique Shield	1	fixed	Celestial Protective Wisdom Prismatic
+Uniques	Unique Spear	1	fixed	Celestial Rage Wisdom Momentum
+Uniques	Unique Staff	1	fixed	Celestial Arcane Wisdom Momentum
+Uniques	Unique Talisman	1	fixed	Celestial Rage Wisdom Bloodletting
+Uniques	Unique Two Hand Mace	1	fixed	Celestial Rage Wisdom Tidal
+Uniques	Unique Wand	1	fixed	Celestial Arcane Wisdom Momentum
+Alloys	Mystic Alloy	1	fixed	Adaptive Rebirth Time Arcane Electrocuting
+Alloys	Prismatic Alloy	1	fixed	Prismatic Rebirth Adaptive Opulent Bond
+Currency	5x Random Currency	1	random	Adaptive Opulent Death Tempest Tidal
+Currency	Chaos Orb	3	fixed	Adaptive Oath Death Rebirth Tempest
+Currency	Divine Orb	2	fixed	Death Soul Power Life Vision
+Currency	Greater Orb of Augmentation	3	fixed	Rebirth Arcane Electrocuting Adaptive Bond
+Currency	Greater Orb of Transmutation	3	fixed	Volcanic Fire Cold Adaptive Bond
+Currency	Orb of Chance	1	fixed	Celestial Time Rage Bloodletting Rebirth
+Currency	Perfect Jeweller's Orb	1	fixed	Prismatic Adaptive Death Life Volcanic
+Currency	Thaumaturgic Flux (Level 19)	1	fixed	Momentum Earth Ward Bloodletting Arcane
+Gems	Bitter Dead (Level 20)	1	fixed	Rebirth Prismatic Ward Toxic Soul
+Gems	Conductive Runes (Level 20)	1	fixed	Cyclonic Lightning Vision Vision Life
+Gems	Detonate Living (Level 20)	1	fixed	Cyclonic Volcanic Celestial Fire Life
+Gems	Eternal March (Level 20)	1	fixed	Cyclonic Prismatic Protective Rebirth Life
+Gems	Fragments Of The Past (Level 20)	1	fixed	Cyclonic Tempest Lightning Toxic Life
+Gems	Frostflame Nova (Level 20)	1	fixed	Cyclonic Lightning Fire Momentum Life
+Gems	Grim Pillars (Level 20)	1	fixed	Volcanic Earth Ward Momentum Soul
+Gems	Powered by Verisium (Level 20)	1	fixed	Arcane Earth Ward Vision Soul
+Gems	Remnants of Kalguur (Level 20)	1	fixed	Sky Tempest Ward Lightning Soul
+Gems	Repulsion (Level 20)	1	fixed	Cyclonic Earth Protective Lightning Life
+Gems	Uncut Skill Gem (Level 19)	1	fixed	Momentum Fire Electrocuting Cold Prismatic
+Gems	Uncut Spirit Gem (Level 19)	1	fixed	Momentum Arcane Prismatic Life Tidal
+Gems	Verisium Manifestations (Level 20)	1	fixed	Rebirth Lightning Ward Cold Soul
+Runes	Courtesan Mannan's Rune of Cruelty	1	fixed	Bloodletting Cold Toxic Time Volcanic
+Runes	Craiceann's Rune of Recovery	1	fixed	Death Tidal Soul Time Rage
+Runes	Craiceann's Rune of Warding	1	fixed	Life Tidal Cold Time Ward
+Runes	Farrul's Rune of Grace	1	fixed	Momentum Bloodletting Adaptive Time Life
+Runes	Farrul's Rune of the Hunt	1	fixed	Vision Bloodletting Bond Time Rage
+Runes	Fenumus' Rune of Agony	1	fixed	Volcanic Toxic Adaptive Time Vision
+Runes	Fenumus' Rune of Draining	1	fixed	Death Toxic Cold Time Arcane
+Runes	Fenumus' Rune of Spinning	1	fixed	Momentum Toxic Tempest Time Protective
+Runes	Lady Hestra's Rune of Winter	1	fixed	Tidal Cold Cyclonic Time Tempest
+Runes	Masterwork Rune	1	fixed	Prismatic Wisdom Sky Arcane Rebirth
+Runes	Perfect Orb of Augmentation	1	fixed	Adaptive Time Sky Tidal Rebirth
+Runes	Perfect Orb of Transmutation	1	fixed	Adaptive Death Sky Oath Celestial
+Runes	Saqawal's Rune of Erosion	1	fixed	Rebirth Sky Vision Time Toxic
+Runes	Saqawal's Rune of Memory	1	fixed	Arcane Sky Soul Time Moon
+Runes	Saqawal's Rune of the Sky	1	fixed	Rebirth Sky Bloodletting Time Volcanic
+Runes	Thane Girt's Rune of Wildness	1	fixed	Rage Bond Rage Time Volcanic
+Runes	Thane Grannell's Rune of Mastery	1	fixed	Electrocuting Bond Tidal Time Prismatic
+Runes	Thane Leld's Rune of Spring	1	fixed	Lightning Bond Volcanic Time Electrocuting
+Runes	Thane Myrk's Rune of Summer	1	fixed	Fire Bond Rage Time Death
+Runes	The Greatwolf's Rune of Claws	1	fixed	Bloodletting Rage Momentum Time Toxic
+Runes	The Greatwolf's Rune of Willpower	1	fixed	Tidal Rage Toxic Time Momentum
+Runes	Warding Rune of Armature	1	fixed	Ward Volcanic Bond Stone Vision
+Runes	Warding Rune of Bodyguards	1	fixed	Ward Protective Oath Stone Prismatic
+Runes	Warding Rune of Equinox	1	fixed	Ward Tempest Protective Stone Bloodletting
+Runes	Warding Rune of Hollowing	1	fixed	Ward Lightning Soul Stone Arcane
+Runes	Warding Rune of Obsession	1	fixed	Ward Life Rage Stone Fire
+Uniques	Rare Unique Item	1	fixed	Celestial Wisdom Protective Rage Bond
+Alloys	Sovereign Alloy	1	fixed	Adaptive Rebirth Moon Toxic Power Oath
+Currency	Blazing Flux	1	fixed	Fire Earth Prismatic Soul Rage Rebirth
+Currency	Chilling Flux	1	fixed	Cold Cyclonic Prismatic Death Tidal Moon
+Currency	Crackling Flux	1	fixed	Lightning Celestial Prismatic Electrocuting Oath Tempest
+Currency	Divine Orb	3	fixed	Death Soul Power Life Vision Celestial
+Currency	Greater Chaos Orb	3	fixed	Oath Ward Rage Volcanic Opulent Time
+Currency	Greater Exalted Orb	3	fixed	Oath Arcane Bond Electrocuting Opulent Prismatic
+Currency	Greater Regal Orb	3	fixed	Oath Cyclonic Momentum Moon Opulent Bloodletting
+Currency	Medved's Saga	1	fixed	Rage Vision Bloodletting Moon Time Wisdom
+Currency	Olroth's Saga	1	fixed	Tempest Vision Time Celestial Wisdom Power
+Currency	Orb of Annulment	1	fixed	Cyclonic Momentum Rebirth Time Moon Vision
+Currency	Orb of Chance	2	fixed	Celestial Soul Bloodletting Rage Sky Tempest
+Currency	Perfect Chaos Orb	1	fixed	Adaptive Celestial Oath Power Opulent Celestial
+Currency	Perfect Exalted Orb	1	fixed	Adaptive Life Earth Power Opulent Oath
+Currency	Thaumaturgic Flux (Level 20)	1	fixed	Momentum Earth Ward Stone Arcane Oath
+Currency	Uhtred's Saga	1	fixed	Ward Vision Stone Arcane Wisdom Time
+Currency	Void Flux	1	fixed	Toxic Time Adaptive Soul Power Death
+Currency	Vorana's Saga	1	fixed	Moon Vision Bond Time Wisdom Toxic
+Gems	Animus Exchange (Level 20)	1	fixed	Arcane Prismatic Electrocuting Ward Wisdom Oath
+Gems	Animus Splinters (Level 20)	1	fixed	Bloodletting Sky Adaptive Rage Soul Ward
+Gems	Explosive Transmutation (Level 20)	1	fixed	Volcanic Sky Fire Volcanic Bond Ward
+Gems	Hollow Shell (Level 20)	1	fixed	Arcane Sky Bloodletting Prismatic Life Ward
+Gems	Leylines (Level 20)	1	fixed	Arcane Celestial Rebirth Ward Wisdom Life
+Gems	Rain of Blades (Level 20)	1	fixed	Tempest Sky Ward Arcane Stone Rage
+Gems	Runic Reprieve (Level 20)	1	fixed	Bloodletting Prismatic Rebirth Ward Wisdom Soul
+Gems	Skyfall (Level 20)	1	fixed	Tempest Celestial Protective Ward Wisdom Oath
+Gems	Triskelion Cascade (Level 20)	1	fixed	Arcane Celestial Stone Ward Wisdom Bond
+Gems	Uncut Skill Gem (Level 20)	1	fixed	Momentum Fire Death Wisdom Protective Soul
+Gems	Uncut Spirit Gem (Level 20)	1	fixed	Momentum Arcane Soul Wisdom Prismatic Oath
+Gems	Voltaic Barrier (Level 20)	1	fixed	Protective Sky Earth Stone Death Ward
+Gems	Wardbound Minions (Level 20)	1	fixed	Rebirth Sky Toxic Protective Oath Ward
+Runes	Countess Seske's Rune of Archery	1	fixed	Time Tempest Sky Wisdom Ward Oath
+Runes	Farrul's Rune of the Chase	1	fixed	Time Bloodletting Cyclonic Wisdom Death Oath
+Runes	Hedgewitch Assandra's Rune of Wisdom	1	fixed	Time Ward Arcane Wisdom Sky Oath
+Alloys	Celestial Alloy	1	fixed	Earth Rebirth Celestial Adaptive Power Soul Cyclonic
+Alloys	Transcendent Alloy	1	fixed	Sky Rebirth Momentum Rage Power Electrocuting Death
+Currency	Aldur's Saga	1	fixed	Wisdom Vision Life Ward Power Arcane Time
+Currency	Chaos Orb	10	fixed	Wisdom Vision Rebirth Rage Power Arcane Adaptive
+Currency	Orb of Annulment	2	fixed	Cyclonic Arcane Vision Rebirth Cyclonic Lightning Power
+Runes	Astrid's Creativity	1	fixed	Wisdom Arcane Time Adaptive Power Volcanic Death
+Runes	Betrayal of Aldur	1	fixed	Soul Toxic Bond Death Power Wisdom Volcanic
+Runes	Breath of Aldur	1	fixed	Soul Cold Cyclonic Tidal Power Wisdom Bond
+Runes	Cadigan's Epiphany	1	fixed	Wisdom Sky Oath Protective Power Soul Bloodletting
+Runes	Ire of Aldur	1	fixed	Soul Lightning Electrocuting Sky Power Wisdom Celestial
+Runes	Passion of Aldur	1	fixed	Soul Fire Rage Life Power Wisdom Earth
+Alloys	The Runebinder's Alloy	1	fixed	Ward Rebirth Soul Cyclonic Power Lightning Bloodletting Wisdom
+Alloys	The Runefather's Alloy	1	fixed	Ward Rebirth Time Cold Power Prismatic Moon Wisdom
+Currency	Perfect Flux	1	fixed	Wisdom Opulent Oath Life Power Time Celestial Lightning
+Currency	Perfect Orb of Augmentation	3	fixed	Adaptive Time Opulent Fire Time Vision Bloodletting Rebirth
+Currency	Perfect Orb of Transmutation	3	fixed	Adaptive Death Opulent Tempest Time Life Moon Cold
+Currency	Perfect Regal Orb	3	fixed	Tempest Toxic Soul Moon Adaptive Rebirth Opulent Power
+Runes	Katla's Gloom	1	fixed	Toxic Bond Death Rebirth Power Vision Opulent Celestial
+Runes	Kolr's Hunt	1	fixed	Momentum Bond Sky Tempest Power Rage Opulent Moon
+Runes	Medved's Tending	1	fixed	Earth Bond Protective Prismatic Power Life Opulent Adaptive
+Runes	Serle's Triumph	1	fixed	Wisdom Momentum Protective Moon Power Oath Sky Tidal
+Runes	Thrud's Might	1	fixed	Tempest Bond Earth Death Power Ward Opulent Rebirth
+Runes	Uhtred's Sidereus	1	fixed	Time Bond Moon Cyclonic Power Volcanic Opulent Cold
+Runes	Vorana's Carnage	1	fixed	Rage Bond Cold Fire Power Bloodletting Opulent Stone
+Currency	Divine Orb	10	fixed	Death Soul Power Life Vision Celestial Toxic Prismatic Tidal
+Currency	Hinekora's Lock	1	fixed	Opulent Power Ward Rebirth Bond Life Time Death Bond
+Currency	Mirror of Kalandra	1	fixed	Power Opulent Time Oath Death Soul Bond Earth Stone
+Currency	Orb of Annulment	3	fixed	Cyclonic Arcane Vision Rebirth Cyclonic Lightning Prismatic Electrocuting Power
+Currency	Orb of Chance	3	fixed	Celestial Opulent Moon Ward Earth Protective Prismatic Rebirth Fire
+Currency	Perfect Chaos Orb	3	fixed	Adaptive Sky Oath Rage Earth Power Tempest Life Volcanic
+Currency	Perfect Exalted Orb	3	fixed	Adaptive Life Soul Stone Bond Oath Power Death Toxic
+Uniques	Very Rare Unique item	1	random	Celestial Wisdom Moon Power Earth Protective Prismatic Rebirth Fire
+Currency	Krillson's Bay Key	1	fixed	Bait Bait Bait Bait Bait Bait Bait Bait Bait Bait
+Runes	Aldur's Legacy	1	fixed	Celestial Wisdom Power Prismatic Fire Death Earth Protective Time Bond
+Runes	Medved's Boon	1	fixed	Rage Wisdom Power Prismatic Rage Volcanic Life Protective Time Bond
+Runes	Olroth's Boon	1	fixed	Oath Wisdom Power Prismatic Cold Rebirth Adaptive Protective Time Bond
+Runes	Uhtred's Boon	1	fixed	Ward Wisdom Power Prismatic Lightning Soul Arcane Protective Time Bond
+Runes	Vorana's Boon	1	fixed	Death Wisdom Power Prismatic Toxic Moon Tidal Protective Time Bond
+Runes	Ancient Rune of Mechanism	1	fixed	Toxic Lightning Fire Arcane
+Runes	Ancient Rune of Blades	1	fixed	Volcanic Cyclonic Stone Rage
+Runes	Ancient Rune of Extraction	1	fixed	Volcanic Bloodletting Ward Earth
+Runes	Rune of Liberation	1	fixed	Earth Cyclonic Cold Life
+Alloys	Swift Alloy	1	fixed	Adaptive Rebirth Soul Fire
+Uniques	Unique Sword	1	fixed	Celestial Rage Wisdom Bloodletting
