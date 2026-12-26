@@ -11,6 +11,7 @@ pub const STATUS: f32 = 34.;
 pub struct Inspection {
     pub editor: Option<crate::trade::editor::Editor>,
     pub selection: String,
+    pub modifier_rows: usize,
     pub title: String,
     pub detail: String,
     pub icon: String,
@@ -92,6 +93,7 @@ impl Inspection {
                     )
                 })
                 .unwrap_or_default(),
+            modifier_rows: item.trade.as_ref().map_or(0, |s| s.row_count()),
             title,
             detail,
             icon: item.icon.clone(),
@@ -111,6 +113,7 @@ impl Inspection {
         Self {
             editor: None,
             selection: String::new(),
+            modifier_rows: 0,
             title,
             detail,
             icon: String::new(),

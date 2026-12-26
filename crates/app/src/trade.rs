@@ -15,6 +15,8 @@ pub struct Search {
     unique: Option<String>,
     corrupted: bool,
     filters: Vec<Filter>,
+    // Text without a unique trade field stays local and cannot enter a query.
+    view_only: Vec<String>,
 }
 #[derive(Clone)]
 struct Filter {
@@ -180,6 +182,7 @@ impl Search {
             unique: (item.rarity == Rarity::Unique).then(|| item.name.to_owned()),
             corrupted: item.corrupted,
             filters: vec![],
+            view_only: vec![],
             rare_wand,
             instant: true,
             tolerance: if rare_wand { 90 } else { 80 },
@@ -206,9 +209,7 @@ impl Search {
                     .push(Filter::new(label, name, Field::Equipment(key), n as f64));
             }
         }
-        search
-            .filters
-            .extend(item.explicit.iter().filter_map(|s| affix(s, weapon)));
+        search.add_optional(item, kind);
         search.filters.sort_by_key(|f| match f.label.as_str() {
             "DPS" | "Move %" => 0,
             l if l.ends_with("lvl") => 0,
@@ -216,9 +217,6 @@ impl Search {
             "Armour" | "Evasion" | "Chaos res" | "Attack %" | "Cast %" => 2,
             _ => 3,
         });
-        let mut seen = std::collections::BTreeSet::new();
-        search.filters.retain(|f| seen.insert(f.label.clone()));
-        search.add_optional(item, kind);
         for f in &mut search.filters {
             f.preset(search.tolerance);
         }

@@ -183,7 +183,22 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
                     return None;
                 }
             }
-            _ if requirements || flavour || line.starts_with('{') => continue,
+            _ if requirements || line.starts_with('{') => continue,
+            _ if line.starts_with("Note:")
+                || line.starts_with("Price:")
+                || matches!(
+                    line,
+                    "Mirrored"
+                        | "Split"
+                        | "Sanctified"
+                        | "Fractured Item"
+                        | "Desecrated"
+                        | "Foil"
+                        | "Unmodifiable"
+                ) =>
+            {
+                continue;
+            }
             _ if let Some(value) = line.strip_prefix("Grants Skill: ") => {
                 item.properties.push(("Grants Skill", value))
             }
@@ -196,9 +211,8 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
             {
                 item.augments.push(line)
             }
-            _ if line.contains(": ") => {
-                let (key, value) = line.split_once(": ")?;
-                if matches!(
+            _ if let Some((key, value)) = line.split_once(": ")
+                && matches!(
                     key,
                     "Armour"
                         | "Evasion Rating"
@@ -221,13 +235,16 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
                         | "Level"
                         | "Weapon Range"
                         | "Chance to Block"
-                ) {
-                    item.properties.push((key, value));
-                }
+                ) =>
+            {
+                item.properties.push((key, value));
             }
-            _ if item.level.is_some()
+            _ if !flavour
+                && item.level.is_some()
                 && rarity != Rarity::Normal
-                && (in_stats || stat_line(line)) =>
+                && (in_stats
+                    || stat_line(line)
+                    || matches!(rarity, Rarity::Rare | Rarity::Unique)) =>
             {
                 in_stats = true;
                 explicit_seen = true;

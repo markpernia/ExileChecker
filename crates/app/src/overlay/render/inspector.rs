@@ -1,4 +1,4 @@
-//! DirectWrite equipment card. Only the filter editor takes clicks. Use the existing
+//! DirectWrite equipment card and filter editor. Use the existing
 //! layered window, native typefaces and local icon cache.
 use super::{Painter, rect};
 use crate::{item::Rarity, overlay::inspection::*};
@@ -150,12 +150,21 @@ impl Painter {
                 )?;
                 button("›", 430., 107., 36., 27., false)?;
             }
-            text("MODIFIER", 16., 134., 215., 24., 11., MUTED, true)?;
+            text(
+                &format!("MODIFIERS  ({})", editor.total_rows()),
+                16.,
+                134.,
+                215.,
+                24.,
+                11.,
+                MUTED,
+                true,
+            )?;
             text("ROLL", 282., 134., 60., 24., 11., MUTED, true)?;
             text("MINIMUM", 366., 134., 95., 24., 11., MUTED, true)?;
             if editor.rows().next().is_none() {
                 text(
-                    "No supported modifiers on this item",
+                    "No modifiers in the copied item",
                     16.,
                     TOP,
                     446.,
@@ -174,6 +183,39 @@ impl Painter {
                     STEP - 1.,
                     if row.on { 0x312a20 } else { 0x211f1e },
                 );
+                if !row.selectable {
+                    if row.name.chars().count() > 53
+                        && let Some((mid, _)) = row
+                            .name
+                            .match_indices(' ')
+                            .min_by_key(|(i, _)| i.abs_diff(row.name.len() / 2))
+                    {
+                        text(
+                            &row.name[..mid],
+                            16.,
+                            top + 1.,
+                            360.,
+                            16.,
+                            12.5,
+                            LIGHT,
+                            false,
+                        )?;
+                        text(
+                            &row.name[mid + 1..],
+                            16.,
+                            top + 16.,
+                            360.,
+                            16.,
+                            12.5,
+                            LIGHT,
+                            false,
+                        )?;
+                    } else {
+                        text(row.name, 16., top, 360., STEP, 13., LIGHT, false)?;
+                    }
+                    text("View only", 390., top, 75., STEP, 12., MUTED, false)?;
+                    continue;
+                }
                 fill(
                     16.,
                     top + 9.,
@@ -235,8 +277,9 @@ impl Painter {
             }
             let hint = if editor.warning.is_empty() {
                 format!(
-                    "{} selected   ·   Shift ±10 steps   ·   Damage ranges use the average",
-                    editor.search.selected_count()
+                    "{} of {} selectable filters active   ·   Shift ±10 steps",
+                    editor.search.selected_count(),
+                    editor.search.filter_count()
                 )
             } else {
                 editor.warning.clone()
@@ -275,7 +318,16 @@ impl Painter {
                 text(&c.selection, 17., y, 246., 26., 13., MUTED, false)?;
                 fill(282., y + 3., 76., 20., 0x403425);
                 text("Ctrl+Space", 287., y, 68., 26., 12.5, LIGHT, false)?;
-                text("Edit filters", 367., y, 98., 26., 13., GOLD, true)?;
+                text(
+                    &format!("Edit filters ({})", c.modifier_rows),
+                    367.,
+                    y,
+                    98.,
+                    26.,
+                    13.,
+                    GOLD,
+                    true,
+                )?;
                 y += 26.;
             }
             if let Some((low, median, unit)) = c.stats() {

@@ -42,7 +42,9 @@ Click **Edit filters** or press **Ctrl + Space** to edit the search. You can als
 - **Search listings** refreshes the card when Live asks is on. Otherwise, **Open filtered trade search** opens the official site. If a cooldown appears, your draft stays open.
 - **Reset** restores initial filters. **Cancel** or **Ctrl + Space** returns to the previous result. **Esc** closes the card. Copying another item starts a fresh comparison.
 
-Unique items start with no modifier filters. Rare wands start with up to four filters at 90% across wand bases. Other rares start with up to three filters at 80%. Only recognized English modifiers are available. When comparing another tool's results, check the listing mode, league, base, corruption, sockets and each minimum.
+**Edit filters** shows the total row count. Use **‹** and **›** to browse the full list. **View only** marks copied modifiers that RuneRunner cannot match to a separate trade filter. These rows stay visible and do not affect the results.
+
+Unique items start with no modifier filters selected. Rare wands start with up to four filters at 90% across wand bases. Other rares start with up to three filters at 80%. When comparing another tool's results, check the listing mode, league, base, corruption, sockets and each minimum.
 
 With Online mode and an active league selected, press **Ctrl + C** on a supported rare or unique. While its banner is visible, press **Ctrl + F7** to open matching listings in your default browser, cheapest first. The search keeps rarity and corruption state. Filtered rare wands use the Wand category. Other searches keep the same base. For uniques it also matches the name.
 

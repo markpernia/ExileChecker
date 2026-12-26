@@ -5,6 +5,29 @@ pub const PAGE: usize = 9;
 pub const TOP: f32 = 158.;
 pub const STEP: f32 = 34.;
 
+// Advanced copies can include the tier range directly after the actual roll.
+fn roll_text(line: &str) -> String {
+    let mut result = String::new();
+    let mut rest = line;
+    while let Some((before, after)) = rest.split_once('(') {
+        result.push_str(before);
+        if before.ends_with(|c: char| c.is_ascii_digit())
+            && let Some((range, tail)) = after.split_once(')')
+            && let Some((lo, hi)) = range.split_once('-')
+            && [lo, hi]
+                .iter()
+                .all(|v| v.parse::<f64>().is_ok_and(|n| n.is_finite()))
+        {
+            rest = tail;
+        } else {
+            result.push('(');
+            rest = after;
+        }
+    }
+    result.push_str(rest);
+    result.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 // English templates from Exiled Exchange 2 (EE2-LICENSE.txt).
 // First flag selects local weapon/armour (lowercase) or non-local (uppercase).
 // Remaining flags identify supported trade namespaces, h denotes enchant.
@@ -12,12 +35,7 @@ fn mapped(line: &str, source: &'static str, kind: &str) -> Option<Filter> {
     if line.len() > 160 || line.contains('#') {
         return None;
     }
-    let normalized = line
-        .trim_end_matches(" (augmented)")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let line = normalized.as_str();
+    let line = line.trim_end_matches(" (augmented)");
     let mut pattern = String::new();
     let mut rest = line;
     let mut rolls = Vec::new();
@@ -115,7 +133,9 @@ impl Search {
             .map(|&line| (line, "explicit"))
             .chain(item.implicit.iter().map(|&line| (line, "implicit")))
             .chain(item.augments.iter().map(|&line| (line, "rune")));
-        for (line, default) in lines.take(40) {
+        for (original, default) in lines {
+            let normalized = roll_text(original);
+            let line = normalized.as_str();
             let (line, source) = [
                 (" (rune)", "rune"),
                 (" (augment)", "rune"),
@@ -128,10 +148,21 @@ impl Search {
             .into_iter()
             .find_map(|(suffix, source)| line.strip_suffix(suffix).map(|s| (s, source)))
             .unwrap_or((line, default));
-            if let Some(f) = mapped(line, source, kind)
+            let short = if source == "explicit" {
+                super::affix(line, kind == "UniqueWeapons")
+            } else {
+                None
+            };
+            if let Some(f) = short.or_else(|| mapped(line, source, kind))
                 && !self.filters.iter().any(|a| a.field == f.field)
             {
                 self.filters.push(f)
+            } else {
+                self.view_only.push(if default == "implicit" {
+                    format!("Implicit · {original}")
+                } else {
+                    original.to_owned()
+                });
             }
         }
         for &(_, value) in item.properties.iter().filter(|(k, _)| *k == "Grants Skill") {
@@ -143,7 +174,7 @@ impl Search {
                 && let Some((_, id)) = include_str!("skills.txt")
                     .lines()
                     .filter_map(|s| s.split_once('|'))
-                    .find(|(s, _)| *s == name)
+                    .find(|(s, _)| s.eq_ignore_ascii_case(name))
                 && !self.filters.iter().any(|f| f.field == Field::Skill(id))
             {
                 self.filters.push(Filter::new(
@@ -152,12 +183,16 @@ impl Search {
                     Field::Skill(id),
                     n as f64,
                 ));
+            } else {
+                self.view_only.push(format!("Grants Skill: {value}"));
             }
         }
-        self.filters.truncate(36);
     }
     pub fn filter_count(&self) -> usize {
         self.filters.len()
+    }
+    pub fn row_count(&self) -> usize {
+        self.filters.len() + self.view_only.len()
     }
     pub fn selected_count(&self) -> usize {
         self.filters.iter().filter(|f| f.selected).count()
@@ -174,6 +209,7 @@ pub struct Editor {
     pub warning: String,
 }
 pub struct Row<'a> {
+    pub selectable: bool,
     pub name: &'a str,
     pub value: String,
     pub min: Option<String>,
@@ -195,15 +231,17 @@ impl Editor {
         }
     }
     pub fn pages(&self) -> usize {
-        self.search.filters.len().div_ceil(PAGE).max(1)
+        self.total_rows().div_ceil(PAGE).max(1)
+    }
+    pub fn total_rows(&self) -> usize {
+        self.search.row_count()
     }
     pub fn rows(&self) -> impl Iterator<Item = Row<'_>> {
         self.search
             .filters
             .iter()
-            .skip(self.page * PAGE)
-            .take(PAGE)
             .map(|f| Row {
+                selectable: true,
                 name: &f.text,
                 value: if f.roll == 0. {
                     "Fixed".into()
@@ -213,9 +251,18 @@ impl Editor {
                 min: (f.roll != 0.).then(|| f.min.to_string()),
                 on: f.selected,
             })
+            .chain(self.search.view_only.iter().map(|name| Row {
+                selectable: false,
+                name,
+                value: String::new(),
+                min: None,
+                on: false,
+            }))
+            .skip(self.page * PAGE)
+            .take(PAGE)
     }
     pub fn count(&self) -> usize {
-        self.search.filters.len().clamp(1, PAGE)
+        self.total_rows().clamp(1, PAGE)
     }
     pub fn height(&self) -> f32 {
         TOP + self.count() as f32 * STEP + 79.
@@ -372,6 +419,39 @@ mod tests {
         assert!(e.search.filters[PAGE].selected);
         assert_eq!(e.click(320., e.height() - 18., false), Event::Search);
         assert_eq!(e.click(150., e.height() - 18., false), Event::Cancel);
+    }
+    #[test]
+    fn full_list_includes_unmapped_duplicate_and_advanced_lines() {
+        let text = "Item Class: Rings\nRarity: Rare\nSample Gold\nGold Ring\n--------\nItem Level: 80\n--------\nStrange power: 12% additional effect\n+72(70-79) to maximum Life\n+12 to maximum Life\n-15% to Cold Resistance\nGrants Skill: Level 13 Unknown Spell\n--------\nNote: ~price 5 divine";
+        let s = Search::new(&crate::item::parse(text).unwrap(), "UniqueAccessories").unwrap();
+        let mut editor = Editor::new(&s, true);
+        assert_eq!(editor.total_rows(), 5);
+        assert_eq!(s.filter_count(), 1);
+        assert_eq!(s.filters[0].roll, 72.);
+        assert_eq!(editor.rows().filter(|r| !r.selectable).count(), 4);
+        for i in 1..5 {
+            editor.click(35., TOP + STEP * i as f32 + 3., false);
+        }
+        assert_eq!(editor.search.query(false), s.query(false));
+        assert!(!s.query(false).to_string().contains("Unknown"));
+    }
+    #[test]
+    fn no_lost_rows_after_four_pages() {
+        let mut text = String::from(
+            "Item Class: Rings\nRarity: Rare\nSample Gold\nGold Ring\n--------\nItem Level: 80\n--------\n",
+        );
+        for i in 0..44 {
+            text.push_str(&format!("Unmapped modifier {i}\n"));
+        }
+        text.push_str("+20% to Cold Resistance");
+        let s = Search::new(&crate::item::parse(&text).unwrap(), "UniqueAccessories").unwrap();
+        let mut editor = Editor::new(&s, true);
+        assert_eq!(editor.pages(), 5);
+        assert_eq!(s.filter_count(), 1);
+        for _ in 0..4 {
+            editor.click(442., 120., false);
+        }
+        assert_eq!(editor.rows().last().unwrap().name, "Unmapped modifier 43");
     }
     #[test]
     fn source_specific_stat_filters() {
