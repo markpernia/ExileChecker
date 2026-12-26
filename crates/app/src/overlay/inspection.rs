@@ -9,6 +9,8 @@ pub const ROW: f32 = 25.;
 pub const STATUS: f32 = 34.;
 
 pub struct Inspection {
+    pub editor: Option<crate::trade::editor::Editor>,
+    pub selection: String,
     pub title: String,
     pub detail: String,
     pub icon: String,
@@ -48,6 +50,27 @@ impl Inspection {
             *meta = info.into();
         }
         Self {
+            editor: None,
+            selection: item
+                .trade
+                .as_ref()
+                .map(|s| {
+                    format!(
+                        "{}  ·  {} {}",
+                        if s.instant() {
+                            "Instant buyout"
+                        } else {
+                            "Available"
+                        },
+                        s.selected_count(),
+                        if s.selected_count() == 1 {
+                            "filter"
+                        } else {
+                            "filters"
+                        }
+                    )
+                })
+                .unwrap_or_default(),
             title,
             detail,
             icon: item.icon.clone(),
@@ -65,6 +88,8 @@ impl Inspection {
     }
     pub fn notice([title, detail]: [String; 2]) -> Self {
         Self {
+            editor: None,
+            selection: String::new(),
             title,
             detail,
             icon: String::new(),
@@ -143,8 +168,12 @@ impl Inspection {
         }
     }
     pub fn height(&self) -> f32 {
+        if let Some(editor) = &self.editor {
+            return editor.height();
+        }
         let n = self.live.offers.len();
         HEADER
+            + if self.trade { 26. } else { 0. }
             + self.market_height()
             + if n > 0 { TABLE + ROW * n as f32 } else { 0. }
             + if self.stats().is_some() { SUMMARY } else { 0. }

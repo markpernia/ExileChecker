@@ -763,8 +763,32 @@ fn desktop_integration() {
         assert!(r.bottom - r.top >= 112);
         assert_eq!(origin.y + client.bottom - r.bottom, client.bottom / 10);
         crate::overlay::reset_paint_flag();
+        let mut editing = crate::overlay::example_card();
+        editing.editor = Some(crate::trade::editor::sample());
+        game.overlay.inspect_window(fixture, editing, original);
+        assert_eq!(
+            GetWindowLongW(game.overlay.hwnd, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT,
+            0
+        );
+        assert_eq!(
+            SendMessageW(game.overlay.hwnd, WM_NCHITTEST, 0, 0),
+            HTCLIENT as isize
+        );
+        assert_eq!(
+            SendMessageW(game.overlay.hwnd, WM_MOUSEACTIVATE, 0, 0),
+            MA_NOACTIVATE as isize
+        );
+        assert_eq!(GetForegroundWindow(), original);
         game.overlay
             .inspect_window(fixture, crate::overlay::example_card(), original);
+        assert_ne!(
+            GetWindowLongW(game.overlay.hwnd, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT,
+            0
+        );
+        assert_eq!(
+            SendMessageW(game.overlay.hwnd, WM_NCHITTEST, 0, 0),
+            HTTRANSPARENT as isize
+        );
         assert!(crate::overlay::direct_painted());
         assert!(crate::overlay::displayed_labels()[0].contains("14:35 UTC"));
         assert_eq!(GetForegroundWindow(), original);

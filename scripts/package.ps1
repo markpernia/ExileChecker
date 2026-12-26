@@ -15,7 +15,7 @@ try {
     $components | ForEach-Object {
         "$($_.name) $($_.version)    $($_.license)    https://crates.io/crates/$($_.name)/$($_.version)"
     } | Set-Content -Encoding utf8 -LiteralPath "$dir/DEPENDENCIES.txt"
-    Copy-Item -LiteralPath $exe.FullName,'README.md','REFERENCE-LICENSE.txt','REVIEW.md' -Destination $dir
+    Copy-Item -LiteralPath $exe.FullName,'README.md','REFERENCE-LICENSE.txt','EE2-LICENSE.txt','REVIEW.md' -Destination $dir
     New-Item -ItemType Directory -Path "$dir/icons" | Out-Null
     Copy-Item -LiteralPath 'icons/item-names.txt' -Destination "$dir/icons"
     $stem = "RuneRunner-$version"

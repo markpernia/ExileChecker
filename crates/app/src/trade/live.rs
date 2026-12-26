@@ -305,6 +305,23 @@ impl Live {
         };
         true
     }
+    // Keep an open draft and the previous snapshot intact during cooldown.
+    pub fn wait_reason(&self, search: &Search, league: &str) -> Option<String> {
+        if self.pending.is_some() {
+            return Some("Previous search finishing · Try Search again shortly".into());
+        }
+        let until = self.blocked.filter(|t| *t > Instant::now())?;
+        let body = search.query(false);
+        if self.cache.iter().any(|(at, key, _)| {
+            at.elapsed().as_secs() < 60 && key.league == league && key.body == body
+        }) {
+            return None;
+        }
+        Some(format!(
+            "Trade cooldown · Try Search again in {}s",
+            until.saturating_duration_since(Instant::now()).as_secs() + 1
+        ))
+    }
     pub fn start(&mut self, tray: HWND, search: &Search, league: &str) {
         self.clear();
         self.collect();
@@ -424,6 +441,33 @@ mod tests {
         assert!((1..=5).contains(&lines.offers.len()));
     }
     #[test]
+    #[ignore = "explicit filtered instant buyout search"]
+    fn filtered_unique_asks() {
+        let mut editor = crate::trade::editor::sample();
+        editor.click(340., 84., false);
+        let ids = editor
+            .rows()
+            .enumerate()
+            .filter(|(_, r)| {
+                r.name.contains("increased Attack Speed") || r.name.contains("Level of all Minion")
+            })
+            .map(|(i, _)| i)
+            .collect::<Vec<_>>();
+        assert_eq!(ids.len(), 2);
+        for i in ids {
+            editor.click(55., 165. + 34. * i as f32, false);
+        }
+        let mut req = request();
+        req.body = editor.search.query(false);
+        let snapshot = req.fetch(&AtomicBool::new(false), &mut 3).unwrap();
+        println!(
+            "{} filtered matches, {} prices",
+            snapshot.total,
+            snapshot.offers.len()
+        );
+        assert!(!snapshot.offers.is_empty());
+    }
+    #[test]
     #[ignore = "explicit anonymous rare equipment search"]
     fn anonymous_rare_asks() {
         let text = "Item Class: Rings\nRarity: Rare\nSample Ring\nGold Ring\n--------\nItem Level: 80\n--------\n+60 to maximum Life\n+20% to Fire Resistance";
@@ -455,6 +499,8 @@ mod tests {
         live.cache
             .push_back((Instant::now(), req.clone(), Snapshot::notice("3 Chaos")));
         live.start(std::ptr::null_mut(), &search, &req.league);
+        assert!(live.wait_reason(&search, &req.league).is_none());
+        assert!(live.wait_reason(&search, "Standard").is_some());
         assert!(live.snapshot.cached.is_some());
         assert_eq!(live.snapshot.message, "3 Chaos");
         live.start(std::ptr::null_mut(), &search, "Standard");

@@ -33,6 +33,7 @@ pub fn register(target: HWND) -> io::Result<()> {
 pub struct Keys {
     inspect: bool,
     copy_held: bool,
+    edit_held: bool,
     trade_held: [bool; 2],
     ctrl_held: bool,
     f8: bool,
@@ -44,6 +45,7 @@ pub struct Keys {
 pub enum Action {
     ControlDown,
     CopyItem,
+    Edit,
     Trade(bool),
     MiddleUp,
     ClickUp,
@@ -61,6 +63,7 @@ impl Keys {
     pub fn reset(&mut self) {
         self.ctrl_held = false;
         self.copy_held = false;
+        self.edit_held = false;
         self.trade_held = [false; 2];
         self.f8 = false;
         self.held = false;
@@ -108,6 +111,15 @@ impl Keys {
                     Action::Release
                 } else if first && self.inspect {
                     Action::ControlDown
+                } else {
+                    Action::None
+                }
+            }
+            VK_SPACE if self.inspect => {
+                let first = !up && !self.edit_held;
+                self.edit_held = !up;
+                if first && ctrl_only() {
+                    Action::Edit
                 } else {
                     Action::None
                 }
@@ -331,6 +343,22 @@ fn pin_only_overrides_ctrl_release() {
     }
 }
 
+#[test]
+fn editor_shortcut_needs_inspection_and_control() {
+    let mut keys = Keys::default();
+    assert_eq!(
+        keys.key_event(VK_SPACE, false, Shortcut::Left, || true),
+        Action::None
+    );
+    keys.inspect = true;
+    let mut event = |up, ctrl| keys.key_event(VK_SPACE, up, Shortcut::Left, || ctrl);
+    assert_eq!(event(false, false), Action::None);
+    event(true, false);
+    assert_eq!(event(false, true), Action::Edit);
+    assert_eq!(event(false, true), Action::None);
+    event(true, true);
+    assert_eq!(event(false, true), Action::Edit);
+}
 #[test]
 fn trade_shortcuts_are_opt_in_and_ignore_repeats() {
     let mut keys = Keys::default();

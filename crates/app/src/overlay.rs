@@ -315,7 +315,17 @@ unsafe extern "system" fn paint(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> i
     // to the paint transaction supplied by Windows.
     unsafe {
         match msg {
-            WM_NCHITTEST => HTTRANSPARENT as isize,
+            WM_NCHITTEST => MARKS.with_borrow(|marks| {
+                if marks
+                    .first()
+                    .and_then(|m| m.inspection.as_ref())
+                    .is_some_and(|card| card.editor.is_some())
+                {
+                    HTCLIENT as isize
+                } else {
+                    HTTRANSPARENT as isize
+                }
+            }),
             WM_ERASEBKGND => 1,
             WM_MOUSEACTIVATE => MA_NOACTIVATE as isize,
             WM_PAINT => {
@@ -334,6 +344,27 @@ unsafe extern "system" fn paint(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> i
 }
 
 impl Overlay {
+    fn interactive(&self, enabled: bool) {
+        unsafe {
+            let style = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32;
+            let next = if enabled {
+                style & !WS_EX_TRANSPARENT
+            } else {
+                style | WS_EX_TRANSPARENT
+            };
+            if style != next {
+                SetWindowLongW(self.hwnd, GWL_EXSTYLE, next as i32);
+            }
+        }
+    }
+    pub fn pointer(&self, lp: isize) -> Option<(f32, f32)> {
+        let mut r = RECT::default();
+        if unsafe { GetClientRect(self.hwnd, &mut r) } == 0 || r.right <= 0 {
+            return None;
+        }
+        let k = inspection::WIDTH / r.right as f32;
+        Some((lp as i16 as f32 * k, (lp >> 16) as i16 as f32 * k))
+    }
     pub fn configure(&mut self, ui: Display) {
         if self.display != ui {
             unsafe {
@@ -417,6 +448,7 @@ impl Overlay {
         expected_focus: HWND,
         inspection: Option<Box<Inspection>>,
     ) {
+        self.interactive(inspection.as_ref().is_some_and(|c| c.editor.is_some()));
         MARKS.with_borrow_mut(Vec::clear);
         // Use physical client coordinates, including negative monitor origins.
         unsafe {
@@ -643,6 +675,7 @@ impl Overlay {
         unsafe { IsWindowVisible(self.hwnd) != 0 }
     }
     pub fn hide(&self) {
+        self.interactive(false);
         MARKS.with_borrow_mut(Vec::clear);
         unsafe {
             ShowWindow(self.hwnd, SW_HIDE);
@@ -928,7 +961,19 @@ fn inspection_preview() {
         "5.495 Ex each · 27.48 Ex total  ≈  0.0765 Div".into(),
         "9m ago · -2.5% pair".into(),
     ];
-    for (name, c) in [("unique", unique), ("rare", rare), ("stack", stack)] {
+    let mut editing = example_card();
+    let mut draft = crate::trade::editor::sample();
+    draft.click(340., 84., false);
+    for i in [1, 2, 4] {
+        draft.click(45., 165. + i as f32 * 34., false);
+    }
+    editing.editor = Some(draft);
+    for (name, c) in [
+        ("unique", unique),
+        ("rare", rare),
+        ("stack", stack),
+        ("editor", editing),
+    ] {
         let (w, h) = c.size(1920, 1080, 96, 100);
         let m = Mark {
             label: RECT {
@@ -970,5 +1015,13 @@ fn inspection_scaling_and_samples() {
     card.live.offers.truncate(1);
     assert!(card.stats().is_none());
     card.live.offers.clear();
+    assert_eq!(card.height(), 188.); // Includes the 26px filter shortcut.
+    card.editor = Some(crate::trade::editor::sample());
+    for (width, height, dpi) in [(640, 360, 144), (1280, 720, 192), (1920, 1080, 96)] {
+        let (w, h) = card.size(width, height, dpi, 125);
+        assert!(w <= width && h <= height - height / 10);
+    }
+    card.editor = None;
+    card.trade = false;
     assert!(card.height() < 170.);
 }

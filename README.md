@@ -34,9 +34,19 @@ Live asks starts off. Enabling it sends the league, base, rarity, corruption sta
 
 ### Compare equipment on PoE 2 Trade
 
+Press **Ctrl + Space** while the equipment card is visible to edit the search. Only the editor accepts clicks. The card stays open while you edit.
+
+- Choose **All available** or **Instant buyout**. The first lookup uses All available.
+- Click a supported modifier to include or remove it. Select **80%**, **90%** or **100%** to set minimum rolls. A 100% minimum still allows higher rolls. Skill levels and socket counts keep the full roll unless adjusted manually.
+- Use **−** and **+** to adjust the minimum. Hold **Shift** for ten steps. Damage ranges use their average. Fixed modifiers have a checkbox only.
+- **Search listings** refreshes the card when Live asks is on. Otherwise, **Open filtered trade search** opens the official site. If a cooldown appears, your draft stays open.
+- **Reset** restores initial filters. **Cancel** or **Ctrl + Space** returns to the previous result. **Esc** closes the card. Copying another item starts a fresh comparison.
+
+Unique items start with no modifier filters. On rares, up to three filters start selected. Only recognized English modifiers are available. When comparing another tool's results, check the listing mode, league, base, corruption, sockets and each minimum.
+
 With Online mode and an active league selected, press **Ctrl + C** on a supported rare or unique. While its banner is visible, press **Ctrl + F7** to open matching listings in your default browser, cheapest first. The search keeps the same base, rarity and corruption state. For uniques it also matches the name.
 
-RuneRunner picks up to three filters for rares. It uses roughly 80% of the displayed roll for common stats, defences and weapon DPS, and the full bonus for skill levels. The banner shows the minimums. Unsupported modifiers are skipped. For a wider comparison, copy the item again and press **Ctrl + F6** when shown to omit those extra filters. Asking prices can differ from actual sale prices.
+For a wider comparison press **Ctrl + F6** when shown. It omits the extra filters while retaining the listing mode, item identity and corruption state. Asking prices can differ from actual sale prices.
 
 Only the trade shortcut opens your browser. The league, equipment base, unique name when applicable, rarity, corruption and selected filters travel in the link and may appear in browser history. Sign in on the official site if prompted.
 

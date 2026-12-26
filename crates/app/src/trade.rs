@@ -1,24 +1,34 @@
 //! Equipment filters shared by browser searches and opt-in listing snapshots.
+pub mod editor;
 pub mod live;
 use crate::item::{Item, Rarity};
 use serde_json::{Value, json};
 use std::fmt::Write;
 use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
+#[derive(Clone)]
 pub struct Search {
+    instant: bool,
+    tolerance: u32,
     base: String,
     unique: Option<String>,
     corrupted: bool,
     filters: Vec<Filter>,
 }
+#[derive(Clone)]
 struct Filter {
-    label: &'static str,
+    label: String,
+    text: String,
     field: Field,
-    min: u32,
+    roll: f64,
+    min: f64,
+    selected: bool,
+    default_on: bool,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Field {
     Equipment(&'static str),
-    Stat(u32),
+    Stat(&'static str, u32),
 }
 
 // Only exact, single-value explicit lines. Local and global modifiers with
@@ -58,14 +68,52 @@ fn affix(line: &str, weapon: bool) -> Option<Filter> {
         " to Level of all Physical Spell Skills" => ("Phys lvl", 1600707273),
         _ => return None,
     };
-    Some(Filter {
+    Some(Filter::new(
         label,
-        field: Field::Stat(id),
-        min: if label.ends_with("lvl") { n } else { floor(n) },
-    })
+        line,
+        Field::Stat("explicit", id),
+        n as f64,
+    ))
 }
-fn floor(n: u32) -> u32 {
-    (n * 8 / 10).max(1)
+impl Filter {
+    fn new(label: &str, text: &str, field: Field, roll: f64) -> Self {
+        let mut f = Self {
+            label: label.into(),
+            text: text.into(),
+            field,
+            roll,
+            min: 0.,
+            selected: false,
+            default_on: false,
+        };
+        f.preset(80);
+        f
+    }
+    fn precision(&self) -> f64 {
+        if self.roll.fract() == 0. {
+            1.
+        } else if (self.roll * 10.).fract() == 0. {
+            10.
+        } else {
+            100.
+        }
+    }
+    fn preset(&mut self, percent: u32) {
+        let p = self.precision();
+        self.min = if self.label.ends_with("lvl")
+            || self.text.contains(" to Level of ")
+            || matches!(self.field, Field::Equipment("rune_sockets"))
+            || percent == 100
+            || self.roll == 0.
+        {
+            self.roll
+        } else {
+            ((self.roll * p * percent as f64 / 100. + 1e-8)
+                .floor()
+                .max(1.))
+                / p
+        };
+    }
 }
 fn dps(item: &Item<'_>) -> Option<u32> {
     let mut speed = None;
@@ -125,17 +173,17 @@ impl Search {
             unique: (item.rarity == Rarity::Unique).then(|| item.name.to_owned()),
             corrupted: item.corrupted,
             filters: vec![],
+            instant: false,
+            tolerance: 80,
         };
-        if search.unique.is_some() {
-            return Some(search);
-        }
         let weapon = kind == "UniqueWeapons";
         if weapon && let Some(n) = dps(item) {
-            search.filters.push(Filter {
-                label: "DPS",
-                field: Field::Equipment("dps"),
-                min: floor(n),
-            });
+            search.filters.push(Filter::new(
+                "DPS",
+                "Weapon DPS",
+                Field::Equipment("dps"),
+                n as f64,
+            ));
         }
         for &(name, v) in &item.properties {
             let (label, key) = match name {
@@ -145,17 +193,15 @@ impl Search {
                 _ => continue,
             };
             if let Ok(n @ 1..=100000) = v.trim_end_matches(" (augmented)").parse::<u32>() {
-                search.filters.push(Filter {
-                    label,
-                    field: Field::Equipment(key),
-                    min: floor(n),
-                });
+                search
+                    .filters
+                    .push(Filter::new(label, name, Field::Equipment(key), n as f64));
             }
         }
         search
             .filters
             .extend(item.explicit.iter().filter_map(|s| affix(s, weapon)));
-        search.filters.sort_by_key(|f| match f.label {
+        search.filters.sort_by_key(|f| match f.label.as_str() {
             "DPS" | "Move %" => 0,
             l if l.ends_with("lvl") => 0,
             "Life" | "ES" | "Spell %" => 1,
@@ -163,26 +209,39 @@ impl Search {
             _ => 3,
         });
         let mut seen = std::collections::BTreeSet::new();
-        search.filters.retain(|f| seen.insert(f.label));
-        search.filters.truncate(3);
+        search.filters.retain(|f| seen.insert(f.label.clone()));
+        if search.unique.is_none() {
+            for f in search.filters.iter_mut().take(3) {
+                f.default_on = true;
+                f.selected = true;
+            }
+        }
+        search.add_optional(item, kind);
         Some(search)
     }
     pub fn hint(&self) -> String {
-        if self.filters.is_empty() {
+        if !self.can_broaden() {
             return "Ctrl+F7 · Open PoE 2 Trade in browser".into();
         }
         "Ctrl+F7 · Compare on Trade   Ctrl+F6 · Base only".into()
     }
     pub fn can_broaden(&self) -> bool {
-        !self.filters.is_empty()
+        self.filters.iter().any(|f| f.selected)
     }
     pub fn criteria(&self) -> String {
-        if self.filters.is_empty() {
+        if !self.can_broaden() {
             return "Same base, rarity and corruption · No stat filters".into();
         }
         self.filters
             .iter()
-            .map(|f| format!("{} ≥{}", f.label, f.min))
+            .filter(|f| f.selected)
+            .map(|f| {
+                if f.roll == 0. {
+                    f.label.clone()
+                } else {
+                    format!("{} ≥{}", f.label, f.min)
+                }
+            })
             .collect::<Vec<_>>()
             .join(" · ")
     }
@@ -190,11 +249,21 @@ impl Search {
         let mut stats = vec![];
         let mut equipment = json!({});
         if !broad {
-            for f in &self.filters {
+            for f in self.filters.iter().filter(|f| f.selected) {
+                let min = if f.min.fract() == 0. {
+                    json!(f.min as u32)
+                } else {
+                    json!(f.min)
+                };
                 match f.field {
-                    Field::Equipment(key) => equipment[key] = json!({"min":f.min}),
-                    Field::Stat(id) => stats
-                        .push(json!({"id":format!("explicit.stat_{id}"),"value":{"min":f.min}})),
+                    Field::Equipment(key) => equipment[key] = json!({"min":min}),
+                    Field::Stat(source, id) => {
+                        let mut stat = json!({"id":format!("{source}.stat_{id}")});
+                        if f.roll > 0. {
+                            stat["value"] = json!({"min":min})
+                        }
+                        stats.push(stat);
+                    }
                 }
             }
         }
@@ -207,6 +276,9 @@ impl Search {
             "stats":[{"type":"and","filters":stats}],
             "filters":{"type_filters":{"filters":{"rarity":{"option":rarity}}},
             "misc_filters":{"filters":{"corrupted":{"option":self.corrupted.to_string()}}}}});
+        if self.instant {
+            q["status"]["option"] = json!("securable");
+        }
         if let Some(name) = &self.unique {
             q["name"] = json!(name)
         }
@@ -218,7 +290,7 @@ impl Search {
     fn url(&self, league: &str, broad: bool) -> Option<String> {
         if league.is_empty()
             || !league.chars().any(char::is_alphanumeric)
-            || (broad && self.filters.is_empty())
+            || (broad && !self.can_broaden())
         {
             return None;
         }
@@ -334,7 +406,7 @@ mod tests {
             "Item Class: Rings\nRarity: Rare\nSun Grasp\nGold Ring\n--------\nItem Level: 80\n--------\n+20% to Fire Resistance (implicit)\n+50 to maximum Life (rune)\n+70 to Something Else",
             "UniqueAccessories",
         );
-        assert!(s.filters.is_empty());
+        assert!(!s.can_broaden());
         assert!(s.url("Standard", false).is_some());
         assert!(
             Search::new(

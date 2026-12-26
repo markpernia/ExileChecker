@@ -117,6 +117,15 @@ impl App {
             window.hide();
         }
     }
+    fn redraw_inspection(&self, prices: &Market) {
+        if !self.target.is_null()
+            && game::focused() == self.target
+            && let Some(card) = self.inspector.refreshed(prices)
+            && let Some(window) = self.window()
+        {
+            window.inspect(self.target, card);
+        }
+    }
     pub fn update_prices(&mut self, prices: &Market, settings: &Settings) {
         if let Some(runes) = &mut self.runes {
             runes.update_prices(prices.view(), &settings.planner);
@@ -135,6 +144,24 @@ impl App {
         settings: &Settings,
         prices: &mut Market,
     ) -> io::Result<()> {
+        if msg.message == WM_LBUTTONUP
+            && self.inspector.editing()
+            && !self.target.is_null()
+            && game::focused() == self.target
+            && let Some(window) = self.window().filter(|w| w.hwnd == msg.hwnd)
+            && let Some((x, y)) = window.pointer(msg.lParam)
+        {
+            // MK_SHIFT modifies the size of one increment.
+            if self
+                .inspector
+                .click(self.tray, prices, x, y, msg.wParam & 4 != 0)
+            {
+                self.hide_inspection();
+            } else {
+                self.redraw_inspection(prices);
+            }
+            return Ok(());
+        }
         if msg.hwnd != self.tray || self.monitor.is_none() {
             return Ok(());
         }
@@ -177,6 +204,21 @@ impl App {
                 }
                 let action = self.keys.action(msg.lParam, settings.shortcut, self.target);
                 match action {
+                    Action::Edit => {
+                        self.inspector
+                            .toggle(self.tray, prices, settings.display.live_asks);
+                        self.redraw_inspection(prices);
+                        return Ok(());
+                    }
+                    Action::ClickUp
+                    | Action::MiddleUp
+                    | Action::Scroll
+                    | Action::Trade(_)
+                    | Action::Recheck
+                        if self.inspector.editing() =>
+                    {
+                        return Ok(());
+                    }
                     Action::ControlDown => self.inspector.control_down(),
                     Action::Release => self.inspector.control_up(),
                     Action::Trade(broad) => {

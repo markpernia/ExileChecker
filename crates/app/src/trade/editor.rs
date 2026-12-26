@@ -1,0 +1,341 @@
+//! Session-only drafts. The shared trade query changes only on Search.
+use super::{Field, Filter, Search};
+use crate::item::Item;
+pub const PAGE: usize = 7;
+pub const TOP: f32 = 158.;
+pub const STEP: f32 = 34.;
+
+// English templates from Exiled Exchange 2 (EE2-LICENSE.txt).
+// First flag selects local weapon/armour (lowercase) or non-local (uppercase).
+// Remaining flags identify supported trade namespaces, h denotes enchant.
+fn mapped(line: &str, source: &'static str, kind: &str) -> Option<Filter> {
+    if line.len() > 160 || line.contains('#') {
+        return None;
+    }
+    let mut pattern = String::new();
+    let mut rest = line;
+    let mut rolls = Vec::new();
+    while let Some(i) = rest.find(|c: char| c.is_ascii_digit()) {
+        if rolls.len() == 2 || rest[..i].ends_with('-') {
+            return None;
+        }
+        pattern.push_str(rest[..i].trim_end_matches('+'));
+        pattern.push('#');
+        rest = &rest[i..];
+        let end = rest
+            .find(|c: char| !c.is_ascii_digit() && c != '.')
+            .unwrap_or(rest.len());
+        let n = rest[..end].parse::<f64>().ok()?;
+        if !(0.01..=100000.).contains(&n) {
+            return None;
+        }
+        rolls.push(n);
+        rest = &rest[end..];
+    }
+    pattern.push_str(rest);
+    let flag = if source == "enchant" {
+        'h'
+    } else {
+        source.chars().next()?
+    };
+    let mut matches = include_str!("modifiers.txt").lines().filter_map(|row| {
+        let flags = row.strip_prefix(&pattern)?.strip_prefix('|')?;
+        let (flags, id) = flags.split_once('|')?;
+        let local = match flags.as_bytes()[0] {
+            b'w' => kind == "UniqueWeapons",
+            b'W' => kind != "UniqueWeapons",
+            b'a' => kind == "UniqueArmours",
+            b'A' => kind != "UniqueArmours",
+            _ => true,
+        };
+        (local && flags[1..].contains(flag)).then_some(id)
+    });
+    let id = matches.next()?.parse().ok()?;
+    if matches.next().is_some() {
+        return None;
+    }
+    let roll = match rolls.as_slice() {
+        [] => 0.,
+        [n] => *n,
+        [a, b] if a <= b => (a + b) / 2.,
+        _ => return None,
+    };
+    let tag = match source {
+        "explicit" => "",
+        "implicit" => "Implicit · ",
+        "rune" => "Rune · ",
+        "enchant" => "Enchant · ",
+        "fractured" => "Fractured · ",
+        "desecrated" => "Desecrated · ",
+        _ => "Crafted · ",
+    };
+    let title = format!("{tag}{line}");
+    let label = pattern
+        .trim_start_matches("#% ")
+        .trim_start_matches("# ")
+        .trim_start_matches("to ")
+        .trim_start_matches("increased ");
+    Some(Filter::new(label, &title, Field::Stat(source, id), roll))
+}
+impl Search {
+    pub(super) fn add_optional(&mut self, item: &Item<'_>, kind: &str) {
+        if let Some((_, s)) = item.properties.iter().find(|(k, _)| *k == "Sockets") {
+            let n = s.split_whitespace().count();
+            if (1..=12).contains(&n)
+                && s.split_whitespace()
+                    .all(|t| t.len() == 1 && t.as_bytes()[0].is_ascii_alphabetic())
+            {
+                self.filters.push(Filter::new(
+                    "Sockets",
+                    "Augment sockets",
+                    Field::Equipment("rune_sockets"),
+                    n as f64,
+                ));
+            }
+        }
+        let lines = item
+            .explicit
+            .iter()
+            .map(|&line| (line, "explicit"))
+            .chain(item.implicit.iter().map(|&line| (line, "implicit")))
+            .chain(item.augments.iter().map(|&line| (line, "rune")));
+        for (line, default) in lines.take(40) {
+            let (line, source) = [
+                (" (rune)", "rune"),
+                (" (augment)", "rune"),
+                (" (soul core)", "rune"),
+                (" (enchant)", "enchant"),
+                (" (fractured)", "fractured"),
+                (" (desecrated)", "desecrated"),
+                (" (crafted)", "crafted"),
+            ]
+            .into_iter()
+            .find_map(|(suffix, source)| line.strip_suffix(suffix).map(|s| (s, source)))
+            .unwrap_or((line, default));
+            if let Some(f) = mapped(line, source, kind)
+                && !self.filters.iter().any(|a| a.field == f.field)
+            {
+                self.filters.push(f)
+            }
+        }
+        self.filters.truncate(28);
+    }
+    pub fn selected_count(&self) -> usize {
+        self.filters.iter().filter(|f| f.selected).count()
+    }
+    pub fn instant(&self) -> bool {
+        self.instant
+    }
+}
+#[derive(Clone)]
+pub struct Editor {
+    pub search: Search,
+    pub page: usize,
+    pub live: bool,
+    pub warning: String,
+}
+pub struct Row<'a> {
+    pub name: &'a str,
+    pub value: String,
+    pub min: Option<String>,
+    pub on: bool,
+}
+#[derive(Debug, PartialEq)]
+pub enum Event {
+    Edit,
+    Search,
+    Cancel,
+}
+impl Editor {
+    pub fn new(search: &Search, live: bool) -> Self {
+        Self {
+            search: search.clone(),
+            page: 0,
+            live,
+            warning: String::new(),
+        }
+    }
+    pub fn pages(&self) -> usize {
+        self.search.filters.len().div_ceil(PAGE).max(1)
+    }
+    pub fn rows(&self) -> impl Iterator<Item = Row<'_>> {
+        self.search
+            .filters
+            .iter()
+            .skip(self.page * PAGE)
+            .take(PAGE)
+            .map(|f| Row {
+                name: &f.text,
+                value: if f.roll == 0. {
+                    "Fixed".into()
+                } else {
+                    f.roll.to_string()
+                },
+                min: (f.roll != 0.).then(|| f.min.to_string()),
+                on: f.selected,
+            })
+    }
+    pub fn count(&self) -> usize {
+        self.search.filters.len().clamp(1, PAGE)
+    }
+    pub fn height(&self) -> f32 {
+        TOP + self.count() as f32 * STEP + 79.
+    }
+    pub fn tolerance(&self) -> u32 {
+        self.search.tolerance
+    }
+    pub fn click(&mut self, x: f32, y: f32, fast: bool) -> Event {
+        self.warning.clear();
+        let bottom = self.height();
+        if (74.0..103.).contains(&y) {
+            if (160.0..307.).contains(&x) {
+                self.search.instant = false
+            }
+            if (313.0..465.).contains(&x) {
+                self.search.instant = true
+            }
+        } else if (107.0..134.).contains(&y) {
+            for (i, p) in [80, 90, 100].into_iter().enumerate() {
+                let left = 160. + i as f32 * 60.;
+                if (left..left + 55.).contains(&x) {
+                    self.search.tolerance = p;
+                    for f in &mut self.search.filters {
+                        f.preset(p)
+                    }
+                }
+            }
+            if (358.0..398.).contains(&x) {
+                self.page = self.page.saturating_sub(1)
+            }
+            if (430.0..466.).contains(&x) {
+                self.page = (self.page + 1).min(self.pages() - 1)
+            }
+        } else if (TOP..bottom - 79.).contains(&y) && (12.0..467.).contains(&x) {
+            let idx = self.page * PAGE + ((y - TOP) / STEP) as usize;
+            if let Some(f) = self.search.filters.get_mut(idx) {
+                let delta = if (344.0..375.).contains(&x) {
+                    -1.
+                } else if x >= 435. {
+                    1.
+                } else {
+                    0.
+                };
+                if delta == 0. || f.roll == 0. {
+                    f.selected = !f.selected
+                } else {
+                    let p = f.precision();
+                    f.min = ((f.min * p).round() + delta * if fast { 10. } else { 1. })
+                        .clamp(1., 100000. * p)
+                        / p;
+                    f.selected = true;
+                    self.search.tolerance = 0;
+                }
+            }
+        } else if (bottom - 44.0..bottom - 10.).contains(&y) {
+            if (14.0..112.).contains(&x) {
+                for f in &mut self.search.filters {
+                    f.selected = f.default_on;
+                    f.preset(80);
+                }
+                self.search.instant = false;
+                self.search.tolerance = 80;
+                self.page = 0;
+            } else if (120.0..220.).contains(&x) {
+                return Event::Cancel;
+            } else if (229.0..466.).contains(&x) {
+                return Event::Search;
+            }
+        }
+        Event::Edit
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn sample() -> Editor {
+    let item=crate::item::parse("Item Class: One Hand Maces\nRarity: Unique\nTrenchtimbre\nRuneforged Spiked Club\n--------\nPhysical Damage: 28-62\nAttacks per Second: 1.60\n--------\nSockets: S S\n--------\nItem Level: 80\n--------\nAdds 15 to 25 Physical Damage\n28% increased Attack Speed\n+2 to Level of all Minion Skills\nIncreases and Reductions to Minion Attack Speed also affect you\n--------\nCorrupted").unwrap();
+    Editor::new(&Search::new(&item, "UniqueWeapons").unwrap(), true)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn selectable_unique_mods_and_exact_query() {
+        let mut e = sample();
+        assert_eq!(e.search.selected_count(), 0);
+        assert_eq!(e.rows().count(), 6);
+        let initial = e.search.clone();
+        e.click(335., 81., false);
+        e.click(287., 114., false);
+        for i in 1..e.count() {
+            e.click(40., TOP + i as f32 * STEP + 10., false);
+        }
+        let q = e.search.query(false);
+        assert_eq!(q["query"]["status"]["option"], "securable");
+        assert_eq!(
+            q["query"]["filters"]["equipment_filters"]["filters"]["rune_sockets"]["min"],
+            2
+        );
+        let rows = q["query"]["stats"][0]["filters"].as_array().unwrap();
+        for (id, n) in [(210067635u32, 28), (2162097452, 2), (1940865751, 20)] {
+            assert!(
+                rows.iter()
+                    .any(|r| r["id"] == format!("explicit.stat_{id}") && r["value"]["min"] == n)
+            );
+        }
+        assert!(
+            rows.iter()
+                .any(|r| r["id"] == "explicit.stat_2293111154" && r.get("value").is_none())
+        );
+        assert_eq!(initial.selected_count(), 0);
+        let url = e.search.url("Standard", false).unwrap();
+        assert!(url.ends_with(&super::super::encode(&q.to_string())));
+        assert_eq!(
+            e.search.query(true)["query"]["stats"][0]["filters"],
+            serde_json::json!([])
+        );
+        e.click(45., e.height() - 20., false);
+        assert_eq!(initial.query(false), e.search.query(false));
+    }
+    #[test]
+    fn modifiers_preset_and_pages() {
+        let mut e = sample();
+        let idx = e
+            .rows()
+            .position(|f| f.name.contains("increased Attack Speed"))
+            .unwrap();
+        let y = TOP + idx as f32 * STEP + 8.;
+        e.click(231., 120., false);
+        assert_eq!(e.search.filters[idx].min, 25.);
+        e.click(451., y, false);
+        assert_eq!(e.search.filters[idx].min, 26.);
+        assert!(e.search.filters[idx].selected);
+        e.click(350., y, true);
+        assert_eq!(e.search.filters[idx].min, 16.);
+        e.search.filters.extend(sample().search.filters);
+        e.click(445., 115., false);
+        assert_eq!(e.page, 1);
+        e.click(30., TOP + 10., false);
+        assert!(e.search.filters[PAGE].selected);
+        assert_eq!(e.click(320., e.height() - 18., false), Event::Search);
+        assert_eq!(e.click(150., e.height() - 18., false), Event::Cancel);
+    }
+    #[test]
+    fn source_specific_stat_filters() {
+        let text = "Item Class: Rings\nRarity: Rare\nSample Gold\nGold Ring\n--------\nItem Level: 79\n--------\n+14 to maximum Life (implicit)\n--------\n+30% to Cold Resistance (rune)\n--------\n+40 to maximum Life\n+18 to Something Unsupported";
+        let mut s = Search::new(&crate::item::parse(text).unwrap(), "UniqueAccessories").unwrap();
+        assert_eq!(s.selected_count(), 1);
+        assert_eq!(s.filters.len(), 3);
+        for f in &mut s.filters {
+            f.selected = true
+        }
+        let q = s.query(false).to_string();
+        for key in [
+            "implicit.stat_3299347043",
+            "rune.stat_4220027924",
+            "explicit.stat_3299347043",
+        ] {
+            assert!(q.contains(key))
+        }
+        assert!(!q.contains("Unsupported"));
+    }
+}

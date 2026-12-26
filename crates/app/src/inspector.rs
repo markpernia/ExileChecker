@@ -63,6 +63,7 @@ pub struct Inspector {
     visible: bool,
     current: Option<Lookup>,
     live: crate::trade::live::Live,
+    editor: Option<crate::trade::editor::Editor>,
 }
 impl Inspector {
     pub fn disable_live(&mut self) {
@@ -90,6 +91,7 @@ impl Inspector {
         }
     }
     pub fn cancel(&mut self, tray: HWND) -> bool {
+        self.editor = None;
         self.live.clear();
         self.control = None;
         self.current = None;
@@ -105,15 +107,70 @@ impl Inspector {
     }
     pub fn refreshed(&self, prices: &Market) -> Option<Inspection> {
         let item = self.current.as_ref()?;
-        Some(Inspection::new(
+        let mut card = Inspection::new(
             item,
             prices.item_lines(item, crate::market::now()),
             prices.trade_league(),
             &self.live.snapshot,
-        ))
+        );
+        card.editor = self.editor.clone();
+        Some(card)
+    }
+    pub fn editing(&self) -> bool {
+        self.editor.is_some()
+    }
+    pub fn toggle(&mut self, tray: HWND, prices: &Market, live: bool) {
+        if self.editor.take().is_some() {
+            unsafe {
+                SetTimer(tray, HIDE, 11000, None);
+            }
+        } else if self.visible
+            && prices.trade_league().is_some()
+            && let Some(s) = self.current.as_ref().and_then(|i| i.trade.as_ref())
+        {
+            self.editor = Some(crate::trade::editor::Editor::new(s, live));
+            unsafe {
+                KillTimer(tray, HIDE);
+            }
+        }
+    }
+    pub fn click(&mut self, tray: HWND, prices: &Market, x: f32, y: f32, fast: bool) -> bool {
+        use crate::trade::editor::Event;
+        let (Some(editor), Some(league), Some(item)) =
+            (&mut self.editor, prices.trade_league(), &mut self.current)
+        else {
+            return false;
+        };
+        match editor.click(x, y, fast) {
+            Event::Edit => return false,
+            Event::Cancel => {}
+            Event::Search => {
+                if !editor.live {
+                    match editor.search.open(league, false) {
+                        Some(true) => return true,
+                        Some(false) => editor.warning = "Could not open browser".into(),
+                        None => {
+                            editor.warning = "Search link too long · Select fewer modifiers".into()
+                        }
+                    }
+                    return false;
+                }
+                if let Some(reason) = self.live.wait_reason(&editor.search, league) {
+                    editor.warning = reason;
+                    return false;
+                }
+                self.live.start(tray, &editor.search, league);
+                item.trade = Some(editor.search.clone());
+            }
+        }
+        self.editor = None;
+        unsafe {
+            SetTimer(tray, HIDE, 18000, None);
+        }
+        false
     }
     pub fn trade_ready(&mut self, tray: HWND) -> bool {
-        if self.live.collect() && self.visible && self.current.is_some() {
+        if self.live.collect() && self.visible && self.current.is_some() && !self.editing() {
             unsafe {
                 SetTimer(tray, HIDE, 11000, None);
             }
@@ -125,11 +182,11 @@ impl Inspector {
         if !self.visible {
             return None;
         }
-        self.current
-            .as_ref()?
-            .trade
-            .as_ref()?
-            .open(prices.trade_league()?, broad)
+        let search = self.current.as_ref()?.trade.as_ref()?;
+        if broad && !search.can_broaden() {
+            return None;
+        }
+        Some(search.open(prices.trade_league()?, broad).unwrap_or(false))
     }
     pub fn finish(
         &mut self,
@@ -182,6 +239,9 @@ impl Inspector {
         })
     }
     pub fn expire(&mut self, tray: HWND) -> bool {
+        if self.editing() {
+            return false;
+        }
         self.live.clear();
         self.current = None;
         unsafe {
