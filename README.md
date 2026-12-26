@@ -26,7 +26,7 @@ RuneRunner waits briefly for a fresh copy while PoE 2 is focused and reads text 
 
 ### Live seller asks (optional preview)
 
-With Item Inspector and Online mode enabled, right-click the tray diamond and turn on **Live asks**. Hover an identified rare or unique and press **Ctrl + C**. The banner shows up to five individual asking prices in the sellers' currencies. The date and time show when the listing was indexed, in UTC. Prices can change, and several listings can belong to the same seller. A separate uncorrupted reference may still appear for corrupted items.
+With Item Inspector and Online mode enabled, right-click the tray diamond and turn on **Live asks**. Hover an identified rare or unique and press **Ctrl + C**. The banner shows up to ten individual asking prices in the sellers' currencies. The date and time show when the listing was indexed, in UTC. Prices can change, and several listings can belong to the same seller. A separate uncorrupted reference may still appear for corrupted items.
 
 **Lowest ask** and **Median** summarize only the displayed listings. They appear when at least two listings use the same currency and no other currencies appear. The match count includes results beyond the sample. **Cached** indicates a recent search.
 
@@ -34,17 +34,17 @@ Live asks starts off. Enabling it sends the league, base, rarity, corruption sta
 
 ### Compare equipment on PoE 2 Trade
 
-Press **Ctrl + Space** while the equipment card is visible to edit the search. Only the editor accepts clicks. The card stays open while you edit.
+Click **Edit filters** or press **Ctrl + Space** to edit the search. You can also click **Trade**, **Base only** or **Close** when shown. The card stays open while you edit.
 
-- Choose **All available** or **Instant buyout**. The first lookup uses All available.
+- **Instant buyout** is the default for every search. Choose **All available** to include other listings. **Reset** restores Instant buyout.
 - Click a supported modifier to include or remove it. Select **80%**, **90%** or **100%** to set minimum rolls. A 100% minimum still allows higher rolls. Skill levels and socket counts keep the full roll unless adjusted manually.
 - Use **−** and **+** to adjust the minimum. Hold **Shift** for ten steps. Damage ranges use their average. Fixed modifiers have a checkbox only.
 - **Search listings** refreshes the card when Live asks is on. Otherwise, **Open filtered trade search** opens the official site. If a cooldown appears, your draft stays open.
 - **Reset** restores initial filters. **Cancel** or **Ctrl + Space** returns to the previous result. **Esc** closes the card. Copying another item starts a fresh comparison.
 
-Unique items start with no modifier filters. On rares, up to three filters start selected. Only recognized English modifiers are available. When comparing another tool's results, check the listing mode, league, base, corruption, sockets and each minimum.
+Unique items start with no modifier filters. Rare wands start with up to four filters at 90% across wand bases. Other rares start with up to three filters at 80%. Only recognized English modifiers are available. When comparing another tool's results, check the listing mode, league, base, corruption, sockets and each minimum.
 
-With Online mode and an active league selected, press **Ctrl + C** on a supported rare or unique. While its banner is visible, press **Ctrl + F7** to open matching listings in your default browser, cheapest first. The search keeps the same base, rarity and corruption state. For uniques it also matches the name.
+With Online mode and an active league selected, press **Ctrl + C** on a supported rare or unique. While its banner is visible, press **Ctrl + F7** to open matching listings in your default browser, cheapest first. The search keeps rarity and corruption state. Filtered rare wands use the Wand category. Other searches keep the same base. For uniques it also matches the name.
 
 For a wider comparison press **Ctrl + F6** when shown. It omits the extra filters while retaining the listing mode, item identity and corruption state. Asking prices can differ from actual sale prices.
 

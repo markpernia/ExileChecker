@@ -310,6 +310,17 @@ fn layout(origin: POINT, width: i32, height: i32, dpi: u32) -> (i32, i32, i32, i
     )
 }
 
+fn button_at(hwnd: HWND, mut p: POINT) -> Option<crate::input::Action> {
+    if unsafe { ScreenToClient(hwnd, &mut p) } == 0 {
+        return None;
+    }
+    MARKS.with_borrow(|marks| {
+        let m = marks.first()?;
+        let card = m.inspection.as_ref()?;
+        let k = inspection::WIDTH / m.label.right.max(1) as f32;
+        card.button(p.x as f32 * k, p.y as f32 * k)
+    })
+}
 unsafe extern "system" fn paint(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> isize {
     // SAFETY: Each GDI object is restored before deletion; drawing is scoped
     // to the paint transaction supplied by Windows.
@@ -320,6 +331,14 @@ unsafe extern "system" fn paint(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> i
                     .first()
                     .and_then(|m| m.inspection.as_ref())
                     .is_some_and(|card| card.editor.is_some())
+                    || button_at(
+                        hwnd,
+                        POINT {
+                            x: lp as i16 as i32,
+                            y: (lp >> 16) as i16 as i32,
+                        },
+                    )
+                    .is_some()
                 {
                     HTCLIENT as isize
                 } else {
@@ -344,6 +363,12 @@ unsafe extern "system" fn paint(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> i
 }
 
 impl Overlay {
+    pub fn button(&self, p: POINT) -> Option<crate::input::Action> {
+        if !self.visible() {
+            return None;
+        }
+        button_at(self.hwnd, p)
+    }
     fn interactive(&self, enabled: bool) {
         unsafe {
             let style = GetWindowLongW(self.hwnd, GWL_EXSTYLE) as u32;
@@ -448,7 +473,11 @@ impl Overlay {
         expected_focus: HWND,
         inspection: Option<Box<Inspection>>,
     ) {
-        self.interactive(inspection.as_ref().is_some_and(|c| c.editor.is_some()));
+        self.interactive(
+            inspection
+                .as_ref()
+                .is_some_and(|c| c.editor.is_some() || c.rarity.is_some()),
+        );
         MARKS.with_borrow_mut(Vec::clear);
         // Use physical client coordinates, including negative monitor origins.
         unsafe {
@@ -995,7 +1024,18 @@ fn inspection_preview() {
 }
 #[test]
 fn inspection_scaling_and_samples() {
+    use crate::input::Action;
     let mut card = example_card();
+    card.broad = true;
+    let foot = card.height() - 15.;
+    assert_eq!(card.button(405., 80.), Some(Action::Edit));
+    assert_eq!(card.button(80., foot), Some(Action::Trade(false)));
+    assert_eq!(card.button(200., foot), Some(Action::Trade(true)));
+    assert_eq!(card.button(290., foot), Some(Action::Hide));
+    assert_eq!(card.button(380., foot), None);
+    assert_eq!(card.button(250., 150.), None);
+    card.broad = false;
+    assert_eq!(card.button(150., foot), Some(Action::Hide));
     assert_eq!(card.icon, "Unique One Hand Mace");
     assert_eq!(card.stats().unwrap(), ("3".into(), "3".into(), "Chaos"));
     for (width, height, dpi, percent) in [

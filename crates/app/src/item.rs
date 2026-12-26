@@ -184,6 +184,9 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
                 }
             }
             _ if requirements || flavour || line.starts_with('{') => continue,
+            _ if let Some(value) = line.strip_prefix("Grants Skill: ") => {
+                item.properties.push(("Grants Skill", value))
+            }
             _ if line.ends_with("(implicit)") => item
                 .implicit
                 .push(line.trim_end_matches("(implicit)").trim()),
@@ -218,7 +221,6 @@ pub fn parse(input: &str) -> Option<Item<'_>> {
                         | "Level"
                         | "Weapon Range"
                         | "Chance to Block"
-                        | "Grants Skill"
                 ) {
                     item.properties.push((key, value));
                 }

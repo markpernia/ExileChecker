@@ -9,6 +9,7 @@ use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWN
 #[derive(Clone)]
 pub struct Search {
     instant: bool,
+    rare_wand: bool,
     tolerance: u32,
     base: String,
     unique: Option<String>,
@@ -28,12 +29,14 @@ struct Filter {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Field {
     Equipment(&'static str),
+    Skill(&'static str),
     Stat(&'static str, u32),
 }
 
 // Only exact, single-value explicit lines. Local and global modifiers with
 // identical wording must not be interchanged.
 fn affix(line: &str, weapon: bool) -> Option<Filter> {
+    let line = line.trim_end_matches(" (augmented)");
     let s = line.strip_prefix('+').unwrap_or(line);
     let i = s.find(|c: char| !c.is_ascii_digit())?;
     let n = s[..i]
@@ -102,7 +105,10 @@ impl Filter {
         let p = self.precision();
         self.min = if self.label.ends_with("lvl")
             || self.text.contains(" to Level of ")
-            || matches!(self.field, Field::Equipment("rune_sockets"))
+            || matches!(
+                self.field,
+                Field::Equipment("rune_sockets") | Field::Skill(_)
+            )
             || percent == 100
             || self.roll == 0.
         {
@@ -168,13 +174,15 @@ impl Search {
         {
             return None;
         }
+        let rare_wand = item.class == "Wands" && item.rarity == Rarity::Rare;
         let mut search = Self {
             base: base.into(),
             unique: (item.rarity == Rarity::Unique).then(|| item.name.to_owned()),
             corrupted: item.corrupted,
             filters: vec![],
-            instant: false,
-            tolerance: 80,
+            rare_wand,
+            instant: true,
+            tolerance: if rare_wand { 90 } else { 80 },
         };
         let weapon = kind == "UniqueWeapons";
         if weapon && let Some(n) = dps(item) {
@@ -210,13 +218,35 @@ impl Search {
         });
         let mut seen = std::collections::BTreeSet::new();
         search.filters.retain(|f| seen.insert(f.label.clone()));
+        search.add_optional(item, kind);
+        for f in &mut search.filters {
+            f.preset(search.tolerance);
+        }
         if search.unique.is_none() {
-            for f in search.filters.iter_mut().take(3) {
+            // Rank all recognized explicit rolls, not just the short-label set.
+            search.filters.sort_by_key(|f| match f.field {
+                Field::Stat("explicit", _) if f.text.contains(" to Level of ") => 0,
+                Field::Equipment("dps") => 0,
+                Field::Stat("explicit", 967627487 | 3973629633 | 274716455) if rare_wand => 1,
+                Field::Stat("explicit", _) if f.roll > 0. => 2,
+                Field::Equipment("ar" | "ev" | "es") => 2,
+                _ => 3,
+            });
+            for f in search
+                .filters
+                .iter_mut()
+                .filter(|f| {
+                    matches!(
+                        f.field,
+                        Field::Equipment("dps" | "ar" | "ev" | "es") | Field::Stat("explicit", _)
+                    ) && f.roll > 0.
+                })
+                .take(if rare_wand { 4 } else { 3 })
+            {
                 f.default_on = true;
                 f.selected = true;
             }
         }
-        search.add_optional(item, kind);
         Some(search)
     }
     pub fn hint(&self) -> String {
@@ -257,6 +287,7 @@ impl Search {
                 };
                 match f.field {
                     Field::Equipment(key) => equipment[key] = json!({"min":min}),
+                    Field::Skill(id) => stats.push(json!({"id":id,"value":{"min":min}})),
                     Field::Stat(source, id) => {
                         let mut stat = json!({"id":format!("{source}.stat_{id}")});
                         if f.roll > 0. {
@@ -276,6 +307,10 @@ impl Search {
             "stats":[{"type":"and","filters":stats}],
             "filters":{"type_filters":{"filters":{"rarity":{"option":rarity}}},
             "misc_filters":{"filters":{"corrupted":{"option":self.corrupted.to_string()}}}}});
+        if self.rare_wand && !broad && self.can_broaden() {
+            q.as_object_mut().unwrap().remove("type");
+            q["filters"]["type_filters"]["filters"]["category"] = json!({"option":"weapon.wand"});
+        }
         if self.instant {
             q["status"]["option"] = json!("securable");
         }

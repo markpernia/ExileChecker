@@ -1,5 +1,5 @@
 //! Layout and presentation of a single manual item inspection.
-use crate::{item::Rarity, market::Lookup, trade::live::Snapshot};
+use crate::{input::Action, item::Rarity, market::Lookup, trade::live::Snapshot};
 pub const WIDTH: f32 = 480.;
 pub const HEADER: f32 = 68.;
 pub const FOOTER: f32 = 34.;
@@ -22,6 +22,31 @@ pub struct Inspection {
     pub live: Snapshot,
 }
 impl Inspection {
+    pub fn button(&self, x: f32, y: f32) -> Option<Action> {
+        if self.editor.is_some() || self.rarity.is_none() {
+            return None;
+        }
+        if self.trade && (282.0..465.).contains(&x) && (HEADER..HEADER + 26.).contains(&y) {
+            return Some(Action::Edit);
+        }
+        if !(self.height() - FOOTER..self.height()).contains(&y) {
+            return None;
+        }
+        let mut left = 17.;
+        for (visible, action, width) in [
+            (self.trade, Action::Trade(false), 103.),
+            (self.broad, Action::Trade(true), 124.),
+            (true, Action::Hide, 80.),
+        ] {
+            if visible {
+                if (left..left + width - 5.).contains(&x) {
+                    return Some(action);
+                }
+                left += width;
+            }
+        }
+        None
+    }
     pub fn new(
         item: &Lookup,
         mut lines: Vec<String>,
@@ -56,18 +81,14 @@ impl Inspection {
                 .as_ref()
                 .map(|s| {
                     format!(
-                        "{}  ·  {} {}",
+                        "{}  ·  {} of {} active",
                         if s.instant() {
                             "Instant buyout"
                         } else {
                             "Available"
                         },
                         s.selected_count(),
-                        if s.selected_count() == 1 {
-                            "filter"
-                        } else {
-                            "filters"
-                        }
+                        s.filter_count()
                     )
                 })
                 .unwrap_or_default(),

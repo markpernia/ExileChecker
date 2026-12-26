@@ -1,7 +1,7 @@
 //! Session-only drafts. The shared trade query changes only on Search.
 use super::{Field, Filter, Search};
 use crate::item::Item;
-pub const PAGE: usize = 7;
+pub const PAGE: usize = 9;
 pub const TOP: f32 = 158.;
 pub const STEP: f32 = 34.;
 
@@ -12,6 +12,12 @@ fn mapped(line: &str, source: &'static str, kind: &str) -> Option<Filter> {
     if line.len() > 160 || line.contains('#') {
         return None;
     }
+    let normalized = line
+        .trim_end_matches(" (augmented)")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let line = normalized.as_str();
     let mut pattern = String::new();
     let mut rest = line;
     let mut rolls = Vec::new();
@@ -39,7 +45,10 @@ fn mapped(line: &str, source: &'static str, kind: &str) -> Option<Filter> {
         source.chars().next()?
     };
     let mut matches = include_str!("modifiers.txt").lines().filter_map(|row| {
-        let flags = row.strip_prefix(&pattern)?.strip_prefix('|')?;
+        let (template, flags) = row.split_once('|')?;
+        if !template.eq_ignore_ascii_case(&pattern) {
+            return None;
+        }
         let (flags, id) = flags.split_once('|')?;
         let local = match flags.as_bytes()[0] {
             b'w' => kind == "UniqueWeapons",
@@ -75,6 +84,13 @@ fn mapped(line: &str, source: &'static str, kind: &str) -> Option<Filter> {
         .trim_start_matches("# ")
         .trim_start_matches("to ")
         .trim_start_matches("increased ");
+    let label = match id {
+        967627487 => "DoT %",
+        3973629633 => "Withered %",
+        274716455 => "Spell crit bonus %",
+        3695891184 => "Life on kill",
+        _ => label,
+    };
     Some(Filter::new(label, &title, Field::Stat(source, id), roll))
 }
 impl Search {
@@ -118,7 +134,30 @@ impl Search {
                 self.filters.push(f)
             }
         }
-        self.filters.truncate(28);
+        for &(_, value) in item.properties.iter().filter(|(k, _)| *k == "Grants Skill") {
+            if let Some((level, name)) = value
+                .trim_end_matches(" (implicit)")
+                .strip_prefix("Level ")
+                .and_then(|v| v.split_once(' '))
+                && let Ok(n @ 1..=100) = level.parse::<u32>()
+                && let Some((_, id)) = include_str!("skills.txt")
+                    .lines()
+                    .filter_map(|s| s.split_once('|'))
+                    .find(|(s, _)| *s == name)
+                && !self.filters.iter().any(|f| f.field == Field::Skill(id))
+            {
+                self.filters.push(Filter::new(
+                    name,
+                    &format!("Grants · {value}"),
+                    Field::Skill(id),
+                    n as f64,
+                ));
+            }
+        }
+        self.filters.truncate(36);
+    }
+    pub fn filter_count(&self) -> usize {
+        self.filters.len()
     }
     pub fn selected_count(&self) -> usize {
         self.filters.iter().filter(|f| f.selected).count()
@@ -233,12 +272,12 @@ impl Editor {
             }
         } else if (bottom - 44.0..bottom - 10.).contains(&y) {
             if (14.0..112.).contains(&x) {
+                self.search.instant = true;
+                self.search.tolerance = if self.search.rare_wand { 90 } else { 80 };
                 for f in &mut self.search.filters {
                     f.selected = f.default_on;
-                    f.preset(80);
+                    f.preset(self.search.tolerance);
                 }
-                self.search.instant = false;
-                self.search.tolerance = 80;
                 self.page = 0;
             } else if (120.0..220.).contains(&x) {
                 return Event::Cancel;
@@ -295,6 +334,21 @@ mod tests {
         );
         e.click(45., e.height() - 20., false);
         assert_eq!(initial.query(false), e.search.query(false));
+    }
+    #[test]
+    fn instant_default_and_reset() {
+        let mut e = sample();
+        assert!(e.search.instant());
+        e.click(200., 85., false);
+        assert_eq!(
+            e.search.query(false)["query"]["status"]["option"],
+            "available"
+        );
+        e.click(45., e.height() - 20., false);
+        assert_eq!(
+            e.search.query(false)["query"]["status"]["option"],
+            "securable"
+        );
     }
     #[test]
     fn modifiers_preset_and_pages() {

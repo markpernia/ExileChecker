@@ -101,7 +101,15 @@ fn ask(row: &Row, query: &serde_json::Value) -> Option<Offer> {
     let q = &query["query"];
     let item = &row.item;
     let unique = q["name"].as_str();
-    if q["type"].as_str() != Some(item.base_type.as_str())
+    let matches_base = match q["type"].as_str() {
+        Some(base) => item.base_type == base,
+        None => {
+            unique.is_none()
+                && q["filters"]["type_filters"]["filters"]["category"]["option"] == "weapon.wand"
+                && item.base_type.ends_with(" Wand")
+        }
+    };
+    if !matches_base
         || unique.is_some_and(|n| n != item.name)
         || item.rarity != if unique.is_some() { "Unique" } else { "Rare" }
         || item.corrupted
@@ -226,7 +234,7 @@ impl Request {
         if found.result.is_empty() {
             return Ok(Snapshot::notice("No matching listings"));
         }
-        let ids = &found.result[..found.result.len().min(5)];
+        let ids = &found.result[..found.result.len().min(10)];
         if !valid_token(&found.id, 2048) || !ids.iter().all(|s| valid_id(s)) {
             return Err(INVALID);
         }
@@ -379,6 +387,66 @@ impl Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn wand() -> Search {
+        let text = "Item Class: Wands
+Rarity: Rare
+Sample Wand
+Withered Wand
+--------
+Quality: +7% (augmented)
+--------
+Sockets: S
+--------
+Item Level: 81
+--------
+Grants Skill: Level 18 Chaos Bolt (implicit)
+--------
++1 to Level of all Spell Skills (rune)
+--------
++162 to maximum Mana (augmented)
++4 to Level of all Chaos Spell Skills
+14% increased Critical Spell Damage Bonus
+Gain 17 Life per enemy killed
+22% increased Withered Magnitude
+89% increased Damage over Time";
+        Search::new(&crate::item::parse(text).unwrap(), "UniqueWeapons").unwrap()
+    }
+    #[test]
+    fn wand_filters() {
+        let s = wand();
+        assert_eq!(s.filter_count(), 9);
+        assert_eq!(s.query(true)["query"]["type"], "Withered Wand");
+        assert_eq!(
+            s.query(false)["query"]["filters"]["type_filters"]["filters"]["category"]["option"],
+            "weapon.wand"
+        );
+        assert_eq!(s.selected_count(), 4);
+        let q = s.query(false);
+        assert_eq!(q["query"]["status"]["option"], "securable");
+        let stats = q["query"]["stats"][0]["filters"].as_array().unwrap();
+        for (id, min) in [
+            (4226189338u32, 4),
+            (967627487, 80),
+            (3973629633, 19),
+            (274716455, 12),
+        ] {
+            assert!(
+                stats
+                    .iter()
+                    .any(|f| f["id"] == format!("explicit.stat_{id}") && f["value"]["min"] == min),
+                "{q}"
+            );
+        }
+    }
+    #[test]
+    #[ignore = "manual four modifier instant trade comparison"]
+    fn wand_comparison() {
+        wand_filters();
+        let mut query = request();
+        query.body = wand().query(false);
+        let snapshot = query.fetch(&AtomicBool::new(false), &mut 3).unwrap();
+        println!("{} matches, {:?}", snapshot.total, snapshot.offers);
+    }
     fn request() -> Request {
         let text = "Item Class: One Hand Maces\nRarity: Unique\nTrenchtimbre\nRuneforged Spiked Club\n--------\nItem Level: 80\n--------\nCorrupted";
         let search = Search::new(&crate::item::parse(text).unwrap(), "UniqueWeapons").unwrap();
@@ -438,7 +506,26 @@ mod tests {
             .fetch(&AtomicBool::new(false), &mut pause)
             .unwrap();
         println!("{lines:?}");
-        assert!((1..=5).contains(&lines.offers.len()));
+        assert!((1..=10).contains(&lines.offers.len()));
+    }
+    #[test]
+    #[ignore = "explicit granted skill and damage-over-time trade test"]
+    fn wand_skill_search() {
+        let text = "Item Class: Wands\nRarity: Rare\nSample Wand\nWithered Wand\n--------\nItem Level: 80\n--------\nGrants Skill: Level 15 Chaos Bolt\n--------\n54% increased Damage over Time";
+        let mut search = Search::new(&crate::item::parse(text).unwrap(), "UniqueWeapons").unwrap();
+        assert_eq!(search.filter_count(), 2);
+        for f in &mut search.filters {
+            f.selected = true;
+        }
+        let mut query = request();
+        query.body = search.query(false);
+        let snapshot = query.fetch(&AtomicBool::new(false), &mut 3).unwrap();
+        println!(
+            "{} wand matches, {} prices",
+            snapshot.total,
+            snapshot.offers.len()
+        );
+        assert!(!snapshot.offers.is_empty());
     }
     #[test]
     #[ignore = "explicit filtered instant buyout search"]
@@ -485,7 +572,7 @@ mod tests {
         );
         let lines = req.fetch(&AtomicBool::new(false), &mut 3).unwrap();
         println!("{lines:?}");
-        assert!((1..=5).contains(&lines.offers.len()));
+        assert!((1..=10).contains(&lines.offers.len()));
     }
     #[test]
     fn cache_scoped_to_league_and_filters() {

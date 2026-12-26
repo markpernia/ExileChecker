@@ -781,13 +781,21 @@ fn desktop_integration() {
         assert_eq!(GetForegroundWindow(), original);
         game.overlay
             .inspect_window(fixture, crate::overlay::example_card(), original);
-        assert_ne!(
+        assert_eq!(
             GetWindowLongW(game.overlay.hwnd, GWL_EXSTYLE) as u32 & WS_EX_TRANSPARENT,
             0
         );
         assert_eq!(
             SendMessageW(game.overlay.hwnd, WM_NCHITTEST, 0, 0),
             HTTRANSPARENT as isize
+        );
+        GetWindowRect(game.overlay.hwnd, &mut r);
+        let x = r.left + (r.right - r.left) * 410 / 480;
+        let y = r.top + (r.right - r.left) * 80 / 480;
+        let point = (x as u16 as isize) | ((y as u16 as isize) << 16);
+        assert_eq!(
+            SendMessageW(game.overlay.hwnd, WM_NCHITTEST, 0, point),
+            HTCLIENT as isize
         );
         assert!(crate::overlay::direct_painted());
         assert!(crate::overlay::displayed_labels()[0].contains("14:35 UTC"));

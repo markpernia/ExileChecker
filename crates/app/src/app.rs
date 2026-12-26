@@ -138,6 +138,21 @@ impl App {
             window.inspect(self.target, lines);
         }
     }
+    fn compare(&mut self, prices: &Market, broad: bool) {
+        match self.inspector.compare(prices, broad) {
+            Some(true) => self.hide_inspection(),
+            Some(false) => {
+                if let Some(window) = self.window() {
+                    window.banner(
+                        self.target,
+                        vec!["Could not open your default browser".into()],
+                        self.target,
+                    );
+                }
+            }
+            None => {}
+        }
+    }
     pub fn handle(
         &mut self,
         msg: &MSG,
@@ -145,12 +160,24 @@ impl App {
         prices: &mut Market,
     ) -> io::Result<()> {
         if msg.message == WM_LBUTTONUP
-            && self.inspector.editing()
             && !self.target.is_null()
             && game::focused() == self.target
             && let Some(window) = self.window().filter(|w| w.hwnd == msg.hwnd)
             && let Some((x, y)) = window.pointer(msg.lParam)
         {
+            if !self.inspector.editing() {
+                match window.button(msg.pt) {
+                    Some(Action::Edit) => {
+                        self.inspector
+                            .toggle(self.tray, prices, settings.display.live_asks);
+                        self.redraw_inspection(prices);
+                    }
+                    Some(Action::Hide) => self.hide_inspection(),
+                    Some(Action::Trade(broad)) => self.compare(prices, broad),
+                    _ => {}
+                }
+                return Ok(());
+            }
             // MK_SHIFT modifies the size of one increment.
             if self
                 .inspector
@@ -203,6 +230,13 @@ impl App {
                     return self.refresh();
                 }
                 let action = self.keys.action(msg.lParam, settings.shortcut, self.target);
+                // Let the overlay's own button-up dispatch the click once.
+                if matches!(action, Action::ClickUp | Action::Start)
+                    && self.inspector.active()
+                    && self.window().and_then(|w| w.button(msg.pt)).is_some()
+                {
+                    return Ok(());
+                }
                 match action {
                     Action::Edit => {
                         self.inspector
@@ -222,19 +256,7 @@ impl App {
                     Action::ControlDown => self.inspector.control_down(),
                     Action::Release => self.inspector.control_up(),
                     Action::Trade(broad) => {
-                        match self.inspector.compare(prices, broad) {
-                            Some(true) => self.hide_inspection(),
-                            Some(false) => {
-                                if let Some(window) = self.window() {
-                                    window.banner(
-                                        self.target,
-                                        vec!["Could not open your default browser".into()],
-                                        self.target,
-                                    );
-                                }
-                            }
-                            None => {}
-                        }
+                        self.compare(prices, broad);
                         return Ok(());
                     }
                     Action::CopyItem => {
