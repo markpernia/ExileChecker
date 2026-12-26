@@ -44,6 +44,9 @@ impl App {
     }
     pub fn configure(&mut self, settings: &Settings) -> io::Result<()> {
         self.dismiss();
+        if !settings.display.inspect_items || !settings.display.live_asks {
+            self.inspector.disable_live();
+        }
         self.keys.reset();
         if settings.display.runes_disabled {
             self.runes = None;
@@ -137,9 +140,23 @@ impl App {
         }
         match msg.message {
             game::FOCUS => self.refresh()?,
-            WM_TIMER if msg.wParam == inspector::READ && settings.display.inspect_items => {
-                if let Some(lines) = self.inspector.finish(self.tray, self.target, prices)
+            crate::trade::live::READY => {
+                if self.inspector.trade_ready(self.tray)
+                    && !self.target.is_null()
+                    && game::focused() == self.target
+                    && let Some(lines) = self.inspector.refreshed(prices)
                     && let Some(window) = self.window()
+                {
+                    window.banner(self.target, lines, self.target);
+                }
+            }
+            WM_TIMER if msg.wParam == inspector::READ && settings.display.inspect_items => {
+                if let Some(lines) = self.inspector.finish(
+                    self.tray,
+                    self.target,
+                    prices,
+                    settings.display.live_asks,
+                ) && let Some(window) = self.window()
                 {
                     window.banner(self.target, lines, self.target);
                 }

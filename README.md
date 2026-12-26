@@ -24,13 +24,19 @@ Choose **Market prices → Online · poe.ninja** and confirm your league to load
 
 RuneRunner waits briefly for a fresh copy while PoE 2 is focused and reads text at most once per shortcut. It rejects copies owned by another app. If Windows reports no owner, RuneRunner can still check newly copied text for the English item format. It cannot verify the source in that case. RuneRunner does not write to the clipboard, log the text, or send it online. The game's copy stays on the Windows clipboard. You can turn the feature off under **Settings → Privacy**.
 
+### Live seller asks (optional preview)
+
+With Item Inspector and Online mode enabled, right-click the tray diamond and turn on **Live asks**. Hover an identified rare or unique and press **Ctrl + C**. The banner shows up to five individual asking prices in the sellers' currencies. The date and time show when the listing was indexed, in UTC. Prices can change, and several listings can belong to the same seller. A separate uncorrupted reference may still appear for corrupted items.
+
+Live asks starts off. Enabling it sends the league, base, rarity, corruption state, unique name when applicable and selected filters to PoE Trade on supported equipment copies. RuneRunner does not use account cookies. It reuses matching results for up to 60 seconds and waits between searches. If access is denied, use the browser shortcut below. This preview uses an undocumented trade service. GGG approval has not been established. Review [GGG’s developer policy](https://www.pathofexile.com/developer/docs) before enabling it.
+
 ### Compare equipment on PoE 2 Trade
 
 With Online mode and an active league selected, press **Ctrl + C** on a supported rare or unique. While its banner is visible, press **Ctrl + F7** to open matching listings in your default browser, cheapest first. The search keeps the same base, rarity and corruption state. For uniques it also matches the name.
 
 RuneRunner picks up to three filters for rares. It uses roughly 80% of the displayed roll for common stats, defences and weapon DPS, and the full bonus for skill levels. The banner shows the minimums. Unsupported modifiers are skipped. For a wider comparison, copy the item again and press **Ctrl + F6** when shown to omit those extra filters. Asking prices can differ from actual sale prices.
 
-Only the trade shortcut opens the website. The league, equipment base, unique name when applicable, rarity, corruption and selected filters travel in the link and may appear in browser history. Sign in on the official site if prompted.
+Only the trade shortcut opens your browser. The league, equipment base, unique name when applicable, rarity, corruption and selected filters travel in the link and may appear in browser history. Sign in on the official site if prompted.
 
 ## Reading the cards
 

@@ -762,6 +762,16 @@ fn desktop_integration() {
         GetWindowRect(game.overlay.hwnd, &mut r);
         assert!(r.bottom - r.top >= 112);
         assert_eq!(origin.y + client.bottom - r.bottom, client.bottom / 10);
+        let mut lines = vec!["Equipment".into(); 11];
+        lines[4] = "Seller asks · 442 matches · Indexed".into();
+        lines[9] = "4 Chaos · 12-26 14:35 UTC".into();
+        lines[10] = "Ctrl+F7 · Open PoE 2 Trade in browser".into();
+        game.overlay.banner(fixture, lines, original);
+        assert!(crate::overlay::displayed_labels()[0].contains("14:35 UTC"));
+        assert_eq!(GetForegroundWindow(), original);
+        GetWindowRect(game.overlay.hwnd, &mut r);
+        assert!(r.top >= origin.y);
+        assert_eq!(origin.y + client.bottom - r.bottom, client.bottom / 10);
         // A lost focus event must invalidate both the capture and queued input.
         let cancel = Arc::new(AtomicBool::new(false));
         let (sender, result) = mpsc::channel();

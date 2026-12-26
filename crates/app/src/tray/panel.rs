@@ -8,6 +8,8 @@ const BASE: usize = 1000;
 const STARTUP: usize = BASE;
 pub(super) const RUNES: usize = BASE + 3;
 pub(super) const INSPECT: usize = BASE + 4;
+pub(super) const LIVE: usize = BASE + 5;
+pub(super) const LIVE_LABEL: &str = "Live asks · send equipment filters to PoE Trade on Ctrl+C";
 pub(super) const INSPECT_LABEL: &str = "Item Inspector · read copied item on Ctrl+C";
 const SHOW: usize = BASE + 1;
 const MINIMIZE: usize = BASE + 2;
@@ -117,6 +119,7 @@ fn populate(menu: HMENU, index: usize, s: &Settings, m: &Market) -> Option<()> {
         4 => market_menu(menu, m)?,
         5 => {
             add(menu, INSPECT, u.inspect_items, INSPECT_LABEL)?;
+            add(menu, LIVE, u.live_asks, LIVE_LABEL)?;
             add(
                 menu,
                 PRICING,
@@ -141,6 +144,7 @@ pub fn apply(s: &mut Settings, id: usize) -> io::Result<()> {
     match id {
         RUNES => u.runes_disabled = !u.runes_disabled,
         INSPECT => u.inspect_items = !u.inspect_items,
+        LIVE => u.live_asks = !u.live_asks,
         STARTUP => return toggle_startup(),
         SHOW => u.show_settings = !u.show_settings,
         MINIMIZE => u.minimize = !u.minimize,
@@ -477,6 +481,10 @@ fn feature_toggle_preserves_previous_preferences() {
     assert_eq!(s.display.percent(), 125);
     let old = s.display;
     assert!(!old.inspect_items);
+    assert!(!old.live_asks);
+    apply(&mut s, LIVE).unwrap();
+    assert!(Settings::load(dir.clone()).unwrap().display.live_asks);
+    apply(&mut s, LIVE).unwrap();
     apply(&mut s, INSPECT).unwrap();
     assert!(Settings::load(dir.clone()).unwrap().display.inspect_items);
     apply(&mut s, INSPECT).unwrap();

@@ -402,6 +402,13 @@ impl Tray {
                 .is_none()
                 || add(
                     menu,
+                    panel::LIVE,
+                    settings.display.live_asks,
+                    panel::LIVE_LABEL,
+                )
+                .is_none()
+                || add(
+                    menu,
                     panel::RUNES,
                     !settings.display.runes_disabled,
                     "Enable Rune Assistant",

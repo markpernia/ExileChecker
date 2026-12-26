@@ -1,4 +1,5 @@
-//! Local equipment comparison. Only an explicit shortcut opens a trade URL.
+//! Equipment filters shared by browser searches and opt-in listing snapshots.
+pub mod live;
 use crate::item::{Item, Rarity};
 use serde_json::{Value, json};
 use std::fmt::Write;

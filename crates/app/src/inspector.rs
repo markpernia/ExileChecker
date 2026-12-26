@@ -61,8 +61,12 @@ pub struct Inspector {
     pending: Option<(u32, Instant)>,
     visible: bool,
     current: Option<Lookup>,
+    live: crate::trade::live::Live,
 }
 impl Inspector {
+    pub fn disable_live(&mut self) {
+        self.live.disable();
+    }
     pub fn active(&self) -> bool {
         self.visible || self.pending.is_some()
     }
@@ -85,6 +89,7 @@ impl Inspector {
         }
     }
     pub fn cancel(&mut self, tray: HWND) -> bool {
+        self.live.clear();
         self.control = None;
         self.current = None;
         if !self.active() {
@@ -100,7 +105,24 @@ impl Inspector {
     pub fn refreshed(&self, prices: &Market) -> Option<Vec<String>> {
         self.current
             .as_ref()
-            .map(|item| prices.item_lines(item, crate::market::now()))
+            .map(|item| self.with_live(prices.item_lines(item, crate::market::now())))
+    }
+    fn with_live(&self, mut lines: Vec<String>) -> Vec<String> {
+        if !self.live.lines.is_empty() {
+            let hint = lines.pop();
+            lines.extend(self.live.lines.iter().cloned());
+            lines.extend(hint);
+        }
+        lines
+    }
+    pub fn trade_ready(&mut self, tray: HWND) -> bool {
+        if self.live.collect() && self.visible && self.current.is_some() {
+            unsafe {
+                SetTimer(tray, HIDE, 11000, None);
+            }
+            return true;
+        }
+        false
     }
     pub fn compare(&self, prices: &Market, broad: bool) -> Option<bool> {
         if !self.visible {
@@ -112,7 +134,13 @@ impl Inspector {
             .as_ref()?
             .open(prices.trade_league()?, broad)
     }
-    pub fn finish(&mut self, tray: HWND, target: HWND, prices: &mut Market) -> Option<Vec<String>> {
+    pub fn finish(
+        &mut self,
+        tray: HWND,
+        target: HWND,
+        prices: &mut Market,
+        live: bool,
+    ) -> Option<Vec<String>> {
         let (before, started) = self.pending?;
         // A message already in the queue can survive KillTimer.
         let elapsed = started.elapsed();
@@ -139,13 +167,23 @@ impl Inspector {
         Some(match result {
             Ok(item) => {
                 let lines = prices.inspect(tray as isize, &item);
+                if live
+                    && let Some(search) = &item.trade
+                    && let Some(league) = prices.trade_league()
+                {
+                    self.live.start(tray, search, league);
+                    unsafe {
+                        SetTimer(tray, HIDE, 18000, None);
+                    }
+                }
                 self.current = Some(item);
-                lines
+                self.with_live(lines)
             }
             Err(error) => error.banner().into(),
         })
     }
     pub fn expire(&mut self, tray: HWND) -> bool {
+        self.live.clear();
         self.current = None;
         unsafe {
             KillTimer(tray, HIDE);

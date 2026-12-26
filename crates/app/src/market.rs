@@ -379,7 +379,7 @@ fn parse(body: &[u8], kind: &str) -> Result<Entry> {
     }
     Ok(entry)
 }
-fn agent() -> ureq::Agent {
+pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .user_agent(concat!(
             "RuneRunner/",
