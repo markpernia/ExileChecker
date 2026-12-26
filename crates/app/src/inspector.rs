@@ -2,6 +2,7 @@
 use crate::{
     game, item,
     market::{Lookup, Market},
+    overlay::Inspection,
 };
 use std::time::{Duration, Instant};
 use windows_sys::Win32::{
@@ -102,18 +103,14 @@ impl Inspector {
         }
         std::mem::take(&mut self.visible)
     }
-    pub fn refreshed(&self, prices: &Market) -> Option<Vec<String>> {
-        self.current
-            .as_ref()
-            .map(|item| self.with_live(prices.item_lines(item, crate::market::now())))
-    }
-    fn with_live(&self, mut lines: Vec<String>) -> Vec<String> {
-        if !self.live.lines.is_empty() {
-            let hint = lines.pop();
-            lines.extend(self.live.lines.iter().cloned());
-            lines.extend(hint);
-        }
-        lines
+    pub fn refreshed(&self, prices: &Market) -> Option<Inspection> {
+        let item = self.current.as_ref()?;
+        Some(Inspection::new(
+            item,
+            prices.item_lines(item, crate::market::now()),
+            prices.trade_league(),
+            &self.live.snapshot,
+        ))
     }
     pub fn trade_ready(&mut self, tray: HWND) -> bool {
         if self.live.collect() && self.visible && self.current.is_some() {
@@ -140,7 +137,7 @@ impl Inspector {
         target: HWND,
         prices: &mut Market,
         live: bool,
-    ) -> Option<Vec<String>> {
+    ) -> Option<Inspection> {
         let (before, started) = self.pending?;
         // A message already in the queue can survive KillTimer.
         let elapsed = started.elapsed();
@@ -176,10 +173,12 @@ impl Inspector {
                         SetTimer(tray, HIDE, 18000, None);
                     }
                 }
+                let panel =
+                    Inspection::new(&item, lines, prices.trade_league(), &self.live.snapshot);
                 self.current = Some(item);
-                self.with_live(lines)
+                panel
             }
-            Err(error) => error.banner().into(),
+            Err(error) => Inspection::notice(error.banner()),
         })
     }
     pub fn expire(&mut self, tray: HWND) -> bool {

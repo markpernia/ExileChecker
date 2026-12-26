@@ -762,11 +762,10 @@ fn desktop_integration() {
         GetWindowRect(game.overlay.hwnd, &mut r);
         assert!(r.bottom - r.top >= 112);
         assert_eq!(origin.y + client.bottom - r.bottom, client.bottom / 10);
-        let mut lines = vec!["Equipment".into(); 11];
-        lines[4] = "Seller asks · 442 matches · Indexed".into();
-        lines[9] = "4 Chaos · 12-26 14:35 UTC".into();
-        lines[10] = "Ctrl+F7 · Open PoE 2 Trade in browser".into();
-        game.overlay.banner(fixture, lines, original);
+        crate::overlay::reset_paint_flag();
+        game.overlay
+            .inspect_window(fixture, crate::overlay::example_card(), original);
+        assert!(crate::overlay::direct_painted());
         assert!(crate::overlay::displayed_labels()[0].contains("14:35 UTC"));
         assert_eq!(GetForegroundWindow(), original);
         GetWindowRect(game.overlay.hwnd, &mut r);

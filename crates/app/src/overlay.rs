@@ -14,7 +14,9 @@ use windows_sys::{
 
 use crate::settings::Display;
 mod icons;
+mod inspection;
 mod render;
+pub use inspection::Inspection;
 // Exercise the two text styles once during the opening delay. The DC is
 // memory-only and never reads the screen or becomes a visible window.
 pub fn prepare_fonts() {
@@ -39,6 +41,7 @@ pub fn prepare_fonts() {
                     bottom: 48,
                 };
                 let mark = Mark {
+                    inspection: None,
                     label,
                     content_height: 48,
                     scale: 1.,
@@ -77,6 +80,7 @@ use crate::{
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 const CLEAR: u32 = 0x010203;
 struct Mark {
+    inspection: Option<Box<Inspection>>,
     content_height: i32,
     compact: Option<Compact>,
     scale: f32,
@@ -397,7 +401,22 @@ impl Overlay {
             expected_focus,
         );
     }
+    pub fn inspect(&self, game: HWND, card: Inspection) {
+        self.inspect_window(game, card, game);
+    }
+    pub(super) fn inspect_window(&self, game: HWND, card: Inspection, focus: HWND) {
+        self.show_banner(game, card.fallback(), focus, Some(Box::new(card)));
+    }
     pub fn banner(&self, game: HWND, lines: Vec<String>, expected_focus: HWND) {
+        self.show_banner(game, lines, expected_focus, None);
+    }
+    fn show_banner(
+        &self,
+        game: HWND,
+        lines: Vec<String>,
+        expected_focus: HWND,
+        inspection: Option<Box<Inspection>>,
+    ) {
         MARKS.with_borrow_mut(Vec::clear);
         // Use physical client coordinates, including negative monitor origins.
         unsafe {
@@ -412,7 +431,11 @@ impl Overlay {
             }
             let dpi = GetDpiForWindow(game);
             let (mut x, mut y, mut w, mut h) = layout(p, r.right, r.bottom, dpi);
-            if lines.len() > 1 {
+            if let Some(card) = inspection.as_deref() {
+                (w, h) = card.size(r.right, r.bottom, dpi, self.display.percent());
+                x = p.x + (r.right - w) / 2;
+                y = p.y + (r.bottom - h - r.bottom / 10).max(0);
+            } else if lines.len() > 1 {
                 w = (520 * dpi.clamp(96, 480) as i32 / 96).min(r.right);
                 x = p.x + (r.right - w) / 2;
                 let extra = (h / 3 + (lines.len() as i32 - 2) * h / 2).min(y - p.y);
@@ -421,6 +444,7 @@ impl Overlay {
             }
             MARKS.with_borrow_mut(|marks| {
                 marks.push(Mark {
+                    inspection,
                     compact: None,
                     content_height: h,
                     label: RECT {
@@ -560,6 +584,7 @@ impl Overlay {
                         }
                     }
                     marks.push(Mark {
+                        inspection: None,
                         compact,
                         content_height: row.glyph_height() as i32,
                         scale: self.display.percent() as f32 / 100.,
@@ -788,6 +813,7 @@ fn card_preview() {
                 false,
             );
             Mark {
+                inspection: None,
                 content_height: 52,
                 label: RECT {
                     left: 0,
@@ -803,14 +829,18 @@ fn card_preview() {
             }
         })
         .collect();
+    preview(&marks, 516, 349, "cards");
+}
+#[cfg(test)]
+fn preview(marks: &[Mark], width: i32, height: i32, name: &str) {
     unsafe {
         let dc = CreateCompatibleDC(null_mut());
         let mut bits = null_mut();
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: 516,
-                biHeight: -349,
+                biWidth: width,
+                biHeight: -height,
                 biPlanes: 1,
                 biBitCount: 32,
                 ..Default::default()
@@ -825,17 +855,120 @@ fn card_preview() {
             &RECT {
                 left: 0,
                 top: 0,
-                right: 516,
-                bottom: 349,
+                right: width,
+                bottom: height,
             },
-            &marks,
+            marks,
         )
         .unwrap();
         GdiFlush();
-        let pixels = std::slice::from_raw_parts(bits.cast::<u8>(), 516 * 349 * 4);
-        std::fs::write("../../target/cards.bgra", pixels).unwrap();
+        let pixels = std::slice::from_raw_parts(bits.cast::<u8>(), (width * height * 4) as usize);
+        std::fs::write(format!("../../target/{name}.bgra"), pixels).unwrap();
         SelectObject(dc, old);
         DeleteObject(bitmap);
         DeleteDC(dc);
     }
+}
+
+#[cfg(test)]
+pub(crate) fn example_card() -> Inspection {
+    use crate::{
+        item::parse,
+        market::Lookup,
+        trade::live::{Offer, Snapshot},
+    };
+    let item=Lookup::from_item(&parse("Item Class: One Hand Maces\nRarity: Unique\nTrenchtimbre\nRuneforged Spiked Club\n--------\nItem Level: 80\n--------\nCorrupted").unwrap());
+    let live = Snapshot {
+        total: 442,
+        offers: [3, 3, 3, 4, 4]
+            .into_iter()
+            .zip(["22:03", "15:49", "17:20", "14:35", "07:49"])
+            .map(|(amount, time)| Offer {
+                amount: amount.into(),
+                unit: "Chaos".into(),
+                indexed: format!("12-26 {time}"),
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let mut lines = item.summary.to_vec();
+    lines.extend(
+        [
+            "Uncorrupted reference  242.31 Ex  ≈  0.674 Div",
+            "4m ago · 74 listings · -32.6% trend · Conquerors of Wraeclast",
+            "Ctrl+F7",
+        ]
+        .map(str::to_string),
+    );
+    Inspection::new(&item, lines, Some("Conquerors of Wraeclast"), &live)
+}
+#[test]
+#[ignore = "render synthetic inspector cards offscreen"]
+fn inspection_preview() {
+    let unique = example_card();
+    let mut rare = example_card();
+    rare.title = "Sun Grasp".into();
+    rare.detail = "Rare · Gold Ring · iLvl 82".into();
+    rare.icon = "Unique Ring".into();
+    rare.rarity = Some(crate::item::Rarity::Rare);
+    rare.live.cached = Some(16);
+    rare.live.total = 10000;
+    rare.live.offers[3].unit = "Div".into();
+    rare.live.offers[4].unit = "Ex".into();
+    rare.broad = true;
+    rare.market = vec!["Life ≥48 · Fire res ≥16 · Chaos res ≥12".into()];
+    let mut stack = example_card();
+    stack.title = "5× Greater Exalted Orb".into();
+    stack.detail = "Currency · Stackable Currency".into();
+    stack.icon = "Greater Exalted Orb".into();
+    stack.rarity = Some(crate::item::Rarity::Currency);
+    stack.live = Default::default();
+    stack.trade = false;
+    stack.market = vec![
+        "5.495 Ex each · 27.48 Ex total  ≈  0.0765 Div".into(),
+        "9m ago · -2.5% pair".into(),
+    ];
+    for (name, c) in [("unique", unique), ("rare", rare), ("stack", stack)] {
+        let (w, h) = c.size(1920, 1080, 96, 100);
+        let m = Mark {
+            label: RECT {
+                left: 0,
+                top: 0,
+                right: w,
+                bottom: h,
+            },
+            content_height: h,
+            scale: 1.,
+            accent: 0xb5dcfa,
+            warning: false,
+            compact: None,
+            lines: c.fallback(),
+            inspection: Some(Box::new(c)),
+        };
+        preview(&[m], w, h, name);
+    }
+}
+#[test]
+fn inspection_scaling_and_samples() {
+    let mut card = example_card();
+    assert_eq!(card.icon, "Unique One Hand Mace");
+    assert_eq!(card.stats().unwrap(), ("3".into(), "3".into(), "Chaos"));
+    for (width, height, dpi, percent) in [
+        (1280, 720, 144, 125),
+        (1920, 1080, 96, 100),
+        (800, 600, 192, 125),
+        (3840, 2160, 192, 110),
+        (640, 360, 96, 85),
+    ] {
+        let (w, h) = card.size(width, height, dpi, percent);
+        assert!(w <= width && h <= height - height / 10);
+    }
+    card.live.offers.remove(0);
+    assert_eq!(card.stats().unwrap().1, "3.5");
+    card.live.offers[0].unit = "Ex".into();
+    assert!(card.stats().is_none());
+    card.live.offers.truncate(1);
+    assert!(card.stats().is_none());
+    card.live.offers.clear();
+    assert!(card.height() < 170.);
 }

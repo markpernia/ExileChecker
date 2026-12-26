@@ -173,6 +173,9 @@ impl Search {
         }
         "Ctrl+F7 · Compare on Trade   Ctrl+F6 · Base only".into()
     }
+    pub fn can_broaden(&self) -> bool {
+        !self.filters.is_empty()
+    }
     pub fn criteria(&self) -> String {
         if self.filters.is_empty() {
             return "Same base, rarity and corruption · No stat filters".into();

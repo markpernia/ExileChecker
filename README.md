@@ -13,7 +13,7 @@ RuneRunner helps you choose a reward from **Runeshape Combinations** in Path of 
 
 ## Inspect a copied item (development preview)
 
-Right-click the tray diamond and enable **Item Inspector · read copied item on Ctrl+C**. It starts off. Hover an English item in your inventory or stash and press **Ctrl + C**. A banner above the HUD shows the item and, when pricing is enabled, its estimated value. Press **Esc** to dismiss it.
+Right-click the tray diamond and enable **Item Inspector · read copied item on Ctrl+C**. It starts off. Hover an English item in your inventory or stash and press **Ctrl + C**. A translucent card appears above the HUD at the bottom center. Adjust its size and opacity in the overlay settings. Equipment icons represent the item type. Press **Esc** to dismiss the card.
 
 - **Stackable items** show the price per item and the whole stack in Exalted and Divine Orbs. Totals use the unrounded price.
 - **Identified uniques** show an estimate for the matching name, base and corruption state. If a corrupted unique has no matching listing, **Uncorrupted reference** shows what the same base typically costs without corruption. Your item's rolls and corruption can change its value. Precursor tablets use a reference price for the base and rarity.
@@ -27,6 +27,8 @@ RuneRunner waits briefly for a fresh copy while PoE 2 is focused and reads text 
 ### Live seller asks (optional preview)
 
 With Item Inspector and Online mode enabled, right-click the tray diamond and turn on **Live asks**. Hover an identified rare or unique and press **Ctrl + C**. The banner shows up to five individual asking prices in the sellers' currencies. The date and time show when the listing was indexed, in UTC. Prices can change, and several listings can belong to the same seller. A separate uncorrupted reference may still appear for corrupted items.
+
+**Lowest ask** and **Median** summarize only the displayed listings. They appear when at least two listings use the same currency and no other currencies appear. The match count includes results beyond the sample. **Cached** indicates a recent search.
 
 Live asks starts off. Enabling it sends the league, base, rarity, corruption state, unique name when applicable and selected filters to PoE Trade on supported equipment copies. RuneRunner does not use account cookies. It reuses matching results for up to 60 seconds and waits between searches. If access is denied, use the browser shortcut below. This preview uses an undocumented trade service. GGG approval has not been established. Review [GGG’s developer policy](https://www.pathofexile.com/developer/docs) before enabling it.
 

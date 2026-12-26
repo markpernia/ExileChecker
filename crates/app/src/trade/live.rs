@@ -20,7 +20,37 @@ pub const READY: u32 = WM_APP + 22;
 const ROOT: &str = "https://www.pathofexile.com/api/trade2";
 const NETWORK: &str = "Trade unavailable · Ctrl+F7 opens browser";
 const INVALID: &str = "Trade response not recognized · Ctrl+F7 for browser";
-type Reply = Result<Vec<String>, &'static str>;
+#[derive(Clone, Debug)]
+pub struct Offer {
+    pub amount: serde_json::Number,
+    pub unit: String,
+    pub indexed: String,
+}
+impl std::fmt::Display for Offer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}", self.amount, self.unit)?;
+        if !self.indexed.is_empty() {
+            write!(f, " · {} UTC", self.indexed)?;
+        }
+        Ok(())
+    }
+}
+#[derive(Clone, Debug, Default)]
+pub struct Snapshot {
+    pub total: usize,
+    pub offers: Vec<Offer>,
+    pub cached: Option<u64>,
+    pub message: String,
+}
+impl Snapshot {
+    fn notice(message: &str) -> Self {
+        Self {
+            message: message.into(),
+            ..Default::default()
+        }
+    }
+}
+type Reply = Result<Snapshot, &'static str>;
 
 #[derive(Deserialize)]
 struct Matches {
@@ -67,7 +97,7 @@ fn valid_token(id: &str, max: usize) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
-fn ask(row: &Row, query: &serde_json::Value) -> Option<String> {
+fn ask(row: &Row, query: &serde_json::Value) -> Option<Offer> {
     let q = &query["query"];
     let item = &row.item;
     let unique = q["name"].as_str();
@@ -95,7 +125,7 @@ fn ask(row: &Row, query: &serde_json::Value) -> Option<String> {
         "chaos" => "Chaos",
         other => other,
     };
-    let mut text = format!("{} {unit}", price.amount);
+    let mut indexed = String::new();
     if let Some(t) = row.listing.indexed.as_deref()
         && (t.ends_with('Z') || t.ends_with("+00:00"))
         && let Some(prefix) = t.get(..16)
@@ -107,15 +137,14 @@ fn ask(row: &Row, query: &serde_json::Value) -> Option<String> {
             }
         })
     {
-        text.push_str(&format!(
-            "     ·     {} {} UTC",
-            &prefix[5..10],
-            &prefix[11..]
-        ));
+        indexed = format!("{} {}", &prefix[5..10], &prefix[11..]);
     }
-    Some(text)
+    Some(Offer {
+        amount: price.amount.clone(),
+        unit: unit.into(),
+        indexed,
+    })
 }
-
 fn budget(limit: &str, state: &str) -> u64 {
     let triple = |s: &str| -> Option<(u64, u64, u64)> {
         let mut fields = s.trim().split(':');
@@ -195,7 +224,7 @@ impl Request {
             .map_err(|_| NETWORK)?;
         let found: Matches = read(response, pause)?;
         if found.result.is_empty() {
-            return Ok(vec!["No matching listings".into()]);
+            return Ok(Snapshot::notice("No matching listings"));
         }
         let ids = &found.result[..found.result.len().min(5)];
         if !valid_token(&found.id, 2048) || !ids.iter().all(|s| valid_id(s)) {
@@ -210,22 +239,21 @@ impl Request {
             .call()
             .map_err(|_| NETWORK)?;
         let rows: Results = read(response, pause)?;
-        let mut lines = vec![format!(
-            "Seller asks · {}{} matches · Indexed",
-            found.total,
-            if found.total == 10000 { "+" } else { "" }
-        )];
+        let mut snapshot = Snapshot {
+            total: found.total,
+            ..Default::default()
+        };
         for id in ids {
             if let Some(row) = rows.result.iter().flatten().find(|r| &r.id == id)
                 && let Some(price) = ask(row, &self.body)
             {
-                lines.push(price);
+                snapshot.offers.push(price);
             }
         }
-        if lines.len() == 1 {
+        if snapshot.offers.is_empty() {
             return Err("No verified prices · Ctrl+F7 for browser");
         }
-        Ok(lines)
+        Ok(snapshot)
     }
 }
 
@@ -237,9 +265,9 @@ struct Pending {
 #[derive(Default)]
 pub struct Live {
     pending: Option<Pending>,
-    cache: VecDeque<(Instant, Request, Vec<String>)>,
+    cache: VecDeque<(Instant, Request, Snapshot)>,
     blocked: Option<Instant>,
-    pub lines: Vec<String>,
+    pub snapshot: Snapshot,
 }
 impl Live {
     pub fn disable(&mut self) {
@@ -250,7 +278,7 @@ impl Live {
         if let Some(job) = &self.pending {
             job.cancel.store(true, Ordering::Release)
         }
-        self.lines.clear();
+        self.snapshot = Snapshot::default();
     }
     pub fn collect(&mut self) -> bool {
         let Some(job) = self.pending.as_ref() else {
@@ -267,13 +295,13 @@ impl Live {
         if job.cancel.load(Ordering::Acquire) {
             return false;
         }
-        self.lines = match reply {
+        self.snapshot = match reply {
             Ok(rows) => {
                 self.cache.push_front((now, job.request, rows.clone()));
                 self.cache.truncate(12);
                 rows
             }
-            Err(reason) => vec![reason.into()],
+            Err(reason) => Snapshot::notice(reason),
         };
         true
     }
@@ -286,20 +314,19 @@ impl Live {
         };
         self.cache.retain(|(at, _, _)| at.elapsed().as_secs() < 60);
         if let Some((at, _, rows)) = self.cache.iter().find(|(_, key, _)| key == &request) {
-            self.lines = rows.clone();
-            self.lines[0].push_str(&format!(" · Cached {}s", at.elapsed().as_secs()));
+            self.snapshot = rows.clone();
+            self.snapshot.cached = Some(at.elapsed().as_secs());
             return;
         }
         if self.pending.is_some() {
-            self.lines
-                .push("Previous search finishing · Copy again shortly".into());
+            self.snapshot.message = "Previous search finishing · Copy again shortly".into();
             return;
         }
         if let Some(until) = self.blocked.filter(|t| *t > Instant::now()) {
-            self.lines.push(format!(
+            self.snapshot.message = format!(
                 "Trade cooldown · Try again in {}s",
                 until.saturating_duration_since(Instant::now()).as_secs() + 1
-            ));
+            );
             return;
         }
         let (tx, rx) = mpsc::channel();
@@ -320,7 +347,7 @@ impl Live {
             })
             .is_err()
         {
-            self.lines.push(NETWORK.into());
+            self.snapshot.message = NETWORK.into();
             return;
         }
         self.pending = Some(Pending {
@@ -328,7 +355,7 @@ impl Live {
             rx,
             cancel,
         });
-        self.lines.push("Checking seller asks…".into());
+        self.snapshot.message = "Checking seller asks…".into();
     }
 }
 
@@ -347,7 +374,10 @@ mod tests {
     fn exact_prices_only() {
         let mut row:Row=serde_json::from_str(r#"{"id":"a","item":{"name":"Trenchtimbre","baseType":"Runeforged Spiked Club","corrupted":true,"rarity":"Unique"},"listing":{"price":{"amount":2.5,"currency":"divine"},"indexed":"2026-12-26T14:37:20Z"}}"#).unwrap();
         let q = request().body;
-        assert_eq!(ask(&row, &q).unwrap(), "2.5 Div     ·     12-26 14:37 UTC");
+        assert_eq!(
+            ask(&row, &q).unwrap().to_string(),
+            "2.5 Div · 12-26 14:37 UTC"
+        );
         row.item.corrupted = false;
         assert!(ask(&row, &q).is_none());
         row.item.corrupted = true;
@@ -378,10 +408,10 @@ mod tests {
             ..Default::default()
         };
         live.clear();
-        tx.send((Ok(vec!["old".into()]), 300)).unwrap();
+        tx.send((Ok(Snapshot::notice("old")), 300)).unwrap();
         assert!(!live.collect());
         assert!(live.blocked.unwrap() > Instant::now());
-        assert!(live.lines.is_empty() && live.cache.is_empty());
+        assert!(live.snapshot.message.is_empty() && live.cache.is_empty());
     }
     #[test]
     #[ignore = "explicit anonymous equipment search"]
@@ -391,7 +421,7 @@ mod tests {
             .fetch(&AtomicBool::new(false), &mut pause)
             .unwrap();
         println!("{lines:?}");
-        assert!((2..=6).contains(&lines.len()));
+        assert!((1..=5).contains(&lines.offers.len()));
     }
     #[test]
     #[ignore = "explicit anonymous rare equipment search"]
@@ -411,7 +441,7 @@ mod tests {
         );
         let lines = req.fetch(&AtomicBool::new(false), &mut 3).unwrap();
         println!("{lines:?}");
-        assert!((2..=6).contains(&lines.len()));
+        assert!((1..=5).contains(&lines.offers.len()));
     }
     #[test]
     fn cache_scoped_to_league_and_filters() {
@@ -422,22 +452,19 @@ mod tests {
             blocked: Some(Instant::now() + Duration::from_secs(60)),
             ..Default::default()
         };
-        live.cache.push_back((
-            Instant::now(),
-            req.clone(),
-            vec!["Seller asks".into(), "3 Chaos".into()],
-        ));
+        live.cache
+            .push_back((Instant::now(), req.clone(), Snapshot::notice("3 Chaos")));
         live.start(std::ptr::null_mut(), &search, &req.league);
-        assert!(live.lines[0].contains("Cached"));
-        assert_eq!(live.lines[1], "3 Chaos");
+        assert!(live.snapshot.cached.is_some());
+        assert_eq!(live.snapshot.message, "3 Chaos");
         live.start(std::ptr::null_mut(), &search, "Standard");
-        assert!(live.lines[0].contains("cooldown"));
+        assert!(live.snapshot.message.contains("cooldown"));
         let other = Search::new(
             &crate::item::parse(text.trim_end_matches("Corrupted")).unwrap(),
             "UniqueWeapons",
         )
         .unwrap();
         live.start(std::ptr::null_mut(), &other, &req.league);
-        assert!(live.lines[0].contains("cooldown"));
+        assert!(live.snapshot.message.contains("cooldown"));
     }
 }

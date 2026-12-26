@@ -126,7 +126,7 @@ impl App {
             && game::focused() == self.target
             && let Some(window) = self.window()
         {
-            window.banner(self.target, lines, self.target);
+            window.inspect(self.target, lines);
         }
     }
     pub fn handle(
@@ -147,7 +147,7 @@ impl App {
                     && let Some(lines) = self.inspector.refreshed(prices)
                     && let Some(window) = self.window()
                 {
-                    window.banner(self.target, lines, self.target);
+                    window.inspect(self.target, lines);
                 }
             }
             WM_TIMER if msg.wParam == inspector::READ && settings.display.inspect_items => {
@@ -158,7 +158,7 @@ impl App {
                     settings.display.live_asks,
                 ) && let Some(window) = self.window()
                 {
-                    window.banner(self.target, lines, self.target);
+                    window.inspect(self.target, lines);
                 }
             }
             WM_TIMER if msg.wParam == inspector::HIDE => {

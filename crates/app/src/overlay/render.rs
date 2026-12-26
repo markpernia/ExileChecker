@@ -1,6 +1,7 @@
 //! Draw into the existing layered, nonactivating window. All COM objects
 //! live on the UI thread, and the DC is borrowed only during WM_PAINT.
 use super::Mark;
+mod inspector;
 use windows::{
     Win32::{
         Foundation::RECT,
@@ -206,6 +207,9 @@ impl Painter {
         disc(-0.48, -0.53, 0.12, glint);
     }
     fn card(&self, m: &Mark) -> Result<()> {
+        if let Some(card) = &m.inspection {
+            return self.inspection(card, m.label.right as f32, m.label.bottom as f32);
+        }
         let r = m.label;
         let (l, t, b, right) = (r.left as f32, r.top as f32, r.bottom as f32, r.right as f32);
         let h = (m.content_height as f32).min(b - t);

@@ -144,6 +144,8 @@ fn unique_category(class: &str) -> Option<&'static str> {
 
 pub struct Lookup {
     pub summary: [String; 2],
+    pub icon: String,
+    pub rarity: Rarity,
     pub trade: Option<crate::trade::Search>,
     key: Result<Key>,
 }
@@ -159,11 +161,40 @@ impl Lookup {
     pub fn from_item(item: &Copied<'_>) -> Self {
         Self {
             summary: item.summary(),
+            icon: item_icon(item),
+            rarity: item.rarity,
             trade: unique_category(item.class)
                 .and_then(|kind| crate::trade::Search::new(item, kind)),
             key: Key::new(item),
         }
     }
+}
+fn item_icon(item: &Copied<'_>) -> String {
+    let representative = match item.class {
+        "Rings" => "Ring",
+        "Amulets" => "Amulet",
+        "Belts" => "Belt",
+        "Body Armours" => "Body Armour",
+        "Boots" => "Boots",
+        "Gloves" => "Gloves",
+        "Helmets" => "Helmet",
+        "Quivers" => "Quiver",
+        "Shields" | "Bucklers" | "Targes" | "Tower Shields" | "Crest Shields" => "Shield",
+        "Foci" | "Focuses" => "Focus",
+        "One Hand Maces" => "One Hand Mace",
+        "Two Hand Maces" => "Two Hand Mace",
+        "Bows" => "Bow",
+        "Crossbows" => "Crossbow",
+        "Wands" => "Wand",
+        "Staves" => "Staff",
+        "Quarterstaves" => "Quarterstaff",
+        "Sceptres" => "Sceptre",
+        "Spears" => "Spear",
+        "Talismans" => "Talisman",
+        s if s.ends_with("Swords") => "Sword",
+        _ => return item.name.to_owned(),
+    };
+    format!("Unique {representative}")
 }
 impl Key {
     fn new(item: &Copied<'_>) -> Result<Self> {
