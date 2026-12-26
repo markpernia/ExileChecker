@@ -15,7 +15,7 @@ RuneRunner helps you choose a reward from **Runeshape Combinations** in Path of 
 
 Right-click the tray diamond and enable **Item Inspector · read copied item on Ctrl+C**. It starts off. Hover an item in your inventory or stash and press **Ctrl + C**. A short banner above the HUD shows the name, quantity or equipment details. Press **Esc** to dismiss it. The preview supports English text and does not price copied items yet.
 
-RuneRunner checks for a fresh copy from the focused game and reads the text at most once per shortcut. If the clipboard is busy, the copy is unchanged, or the game cannot be verified as the source, hover the item and press the shortcut again. RuneRunner does not write to the clipboard, log the text, or send it online. The game's copy stays on the Windows clipboard. You can turn the feature off under **Settings → Privacy**.
+RuneRunner waits briefly for a fresh copy while PoE 2 is focused and reads text at most once per shortcut. It rejects copies owned by another app. If Windows reports no owner, RuneRunner can still check newly copied text for the English item format. It cannot verify the source in that case. RuneRunner does not write to the clipboard, log the text, or send it online. The game's copy stays on the Windows clipboard. You can turn the feature off under **Settings → Privacy**.
 
 ## Reading the cards
 

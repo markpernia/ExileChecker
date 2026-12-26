@@ -1,4 +1,4 @@
-//! Manual item copy only. No listener, clipboard writes, retry loop or history.
+//! Manual item copy only. Wait briefly for metadata, then read text at most once.
 use crate::{game, item};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::{
@@ -11,6 +11,45 @@ pub const HIDE: usize = 81;
 const UNICODE_TEXT: u32 = 13;
 const MAX_BYTES: usize = 65536;
 const DEADLINE: Duration = Duration::from_millis(650);
+const WAIT: Duration = Duration::from_millis(360);
+
+#[derive(Debug, PartialEq, Eq)]
+enum Failure {
+    Unchanged,
+    Busy,
+    Foreign,
+    NotText,
+    Invalid,
+    Unsupported,
+}
+impl Failure {
+    fn wait(&self, elapsed: Duration) -> bool {
+        elapsed < WAIT && matches!(self, Self::Busy | Self::Unchanged)
+    }
+    fn banner(self) -> [String; 2] {
+        let (label, hint) = match self {
+            Self::Unchanged => (
+                "Clipboard unchanged",
+                "Release Ctrl, hover the item and press Ctrl+C",
+            ),
+            Self::Busy => ("Clipboard busy", "Press Ctrl+C again"),
+            Self::Foreign => (
+                "Copy belongs to another app",
+                "Check clipboard tools and copy again in PoE 2",
+            ),
+            Self::NotText => (
+                "No item text copied",
+                "Hover an inventory item and press Ctrl+C",
+            ),
+            Self::Invalid => ("Unreadable clipboard text", "Copy one item at a time"),
+            Self::Unsupported => (
+                "Item format not recognized",
+                "Try an English item in your inventory",
+            ),
+        };
+        [label.into(), hint.into()]
+    }
+}
 
 #[derive(Default)]
 pub struct Inspector {
@@ -37,7 +76,7 @@ impl Inspector {
             .map(|(seq, _)| seq)
             .unwrap_or_else(|| unsafe { GetClipboardSequenceNumber() });
         self.cancel(tray);
-        if prior != 0 && unsafe { SetTimer(tray, READ, 120, None) } != 0 {
+        if unsafe { SetTimer(tray, READ, 60, None) } != 0 {
             self.pending = Some((prior, Instant::now()));
         }
     }
@@ -56,27 +95,28 @@ impl Inspector {
     pub fn finish(&mut self, tray: HWND, target: HWND) -> Option<[String; 2]> {
         let (before, started) = self.pending?;
         // A message already in the queue can survive KillTimer.
-        if started.elapsed() < Duration::from_millis(90) {
+        let elapsed = started.elapsed();
+        if elapsed < Duration::from_millis(40) {
+            return None;
+        }
+        if elapsed > DEADLINE || target.is_null() || game::focused() != target {
+            self.cancel(tray);
+            return None;
+        }
+        let result = read_once(tray, target, before);
+        // Only failures before GetClipboardData may keep this timer armed.
+        if result.as_ref().is_err_and(|e| e.wait(elapsed)) {
             return None;
         }
         self.pending = None;
         unsafe {
             KillTimer(tray, READ);
         }
-        if started.elapsed() > DEADLINE || target.is_null() || game::focused() != target {
-            return None;
-        }
-        let result = read_once(tray, target, before);
         if game::focused() != target || unsafe { SetTimer(tray, HIDE, 3200, None) } == 0 {
             return None;
         }
         self.visible = true;
-        Some(result.unwrap_or_else(|| {
-            [
-                "No fresh item found".into(),
-                "Hover an English item and press Ctrl+C again".into(),
-            ]
-        }))
+        Some(result.unwrap_or_else(Failure::banner))
     }
     pub fn expire(&mut self, tray: HWND) -> bool {
         unsafe {
@@ -112,29 +152,46 @@ impl Drop for Open {
         }
     }
 }
-fn read_once(tray: HWND, target: HWND, before: u32) -> Option<[String; 2]> {
-    // Check owner and sequence while the clipboard is locked against changes.
-    // Unknown owners fail closed. Only request text from the foreground client.
+fn source(before: u32, seq: u32, owner: Option<bool>) -> Result<(), Failure> {
+    if !fresh(before, seq) {
+        return Err(Failure::Unchanged);
+    }
+    // Windows may expose the game's text without an owning HWND. A named
+    // owner must still resolve to the foreground game's process.
+    if owner == Some(false) {
+        return Err(Failure::Foreign);
+    }
+    Ok(())
+}
+fn read_once(tray: HWND, target: HWND, before: u32) -> Result<[String; 2], Failure> {
     unsafe {
+        if !fresh(before, GetClipboardSequenceNumber()) {
+            return Err(Failure::Unchanged);
+        }
         if OpenClipboard(tray) == 0 {
-            return None;
+            return Err(Failure::Busy);
         }
         let _guard = Open;
         let seq = GetClipboardSequenceNumber();
-        if !fresh(before, seq)
-            || !same_process(target, GetClipboardOwner())
-            || IsClipboardFormatAvailable(UNICODE_TEXT) == 0
-            || GetForegroundWindow() != target
-        {
-            return None;
+        let owner = GetClipboardOwner();
+        source(
+            before,
+            seq,
+            (!owner.is_null()).then(|| same_process(target, owner)),
+        )?;
+        if IsClipboardFormatAvailable(UNICODE_TEXT) == 0 {
+            return Err(Failure::NotText);
+        }
+        if GetForegroundWindow() != target {
+            return Err(Failure::Foreign);
         }
         let handle = GetClipboardData(UNICODE_TEXT);
         if handle.is_null() {
-            return None;
+            return Err(Failure::Invalid);
         }
-        let words = copy_text(handle)?;
+        let words = copy_text(handle).ok_or(Failure::Invalid)?;
         drop(_guard);
-        decode(&words)
+        decode(&words).ok_or(Failure::Unsupported)
     }
 }
 
@@ -167,6 +224,28 @@ unsafe fn copy_text(handle: windows_sys::Win32::Foundation::HGLOBAL) -> Option<V
 mod tests {
     use super::*;
     use std::ptr::null_mut;
+    #[test]
+    fn ownerless_text_needs_a_fresh_copy() {
+        assert_eq!(source(11, 12, None), Ok(()));
+        assert_eq!(source(11, 11, None), Err(Failure::Unchanged));
+        assert_eq!(source(11, 12, Some(false)), Err(Failure::Foreign));
+        assert_eq!(source(11, 12, Some(true)), Ok(()));
+    }
+    #[test]
+    fn wait_only_before_text_access() {
+        for error in [Failure::Busy, Failure::Unchanged] {
+            assert!(error.wait(Duration::from_millis(120)));
+            assert!(!error.wait(WAIT));
+        }
+        for error in [
+            Failure::Invalid,
+            Failure::Unsupported,
+            Failure::Foreign,
+            Failure::NotText,
+        ] {
+            assert!(!error.wait(Duration::ZERO));
+        }
+    }
     #[test]
     fn stale_and_foreign_guards() {
         assert!(!fresh(0, 7));
