@@ -386,6 +386,18 @@ impl Overlay {
         self.present(game, label, game);
     }
     pub(super) fn present(&self, game: HWND, label: &str, expected_focus: HWND) {
+        let label = if self.display.language == 1 {
+            translate(label)
+        } else {
+            label.to_owned()
+        };
+        self.banner(
+            game,
+            vec![format!("RuneRunner  ·  {label}")],
+            expected_focus,
+        );
+    }
+    pub fn banner(&self, game: HWND, lines: Vec<String>, expected_focus: HWND) {
         MARKS.with_borrow_mut(Vec::clear);
         // Use physical client coordinates, including negative monitor origins.
         unsafe {
@@ -398,12 +410,15 @@ impl Overlay {
             {
                 return;
             }
-            let (x, y, w, h) = layout(p, r.right, r.bottom, GetDpiForWindow(game));
-            let label = if self.display.language == 1 {
-                translate(label)
-            } else {
-                label.to_owned()
-            };
+            let dpi = GetDpiForWindow(game);
+            let (mut x, mut y, mut w, mut h) = layout(p, r.right, r.bottom, dpi);
+            if lines.len() > 1 {
+                w = (520 * dpi.clamp(96, 480) as i32 / 96).min(r.right);
+                x = p.x + (r.right - w) / 2;
+                let extra = (h / 3).min(y - p.y);
+                h += extra;
+                y -= extra;
+            }
             MARKS.with_borrow_mut(|marks| {
                 marks.push(Mark {
                     compact: None,
@@ -414,7 +429,7 @@ impl Overlay {
                         right: w,
                         bottom: h,
                     },
-                    lines: vec![format!("RuneRunner  ·  {label}")],
+                    lines,
                     scale: 1.,
                     accent: 0xb5dcfa,
                     warning: false,
@@ -603,6 +618,7 @@ impl Overlay {
         unsafe { IsWindowVisible(self.hwnd) != 0 }
     }
     pub fn hide(&self) {
+        MARKS.with_borrow_mut(Vec::clear);
         unsafe {
             ShowWindow(self.hwnd, SW_HIDE);
         }

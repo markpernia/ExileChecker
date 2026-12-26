@@ -7,6 +7,8 @@ pub const CHOOSE: u32 = WM_APP + 37;
 const BASE: usize = 1000;
 const STARTUP: usize = BASE;
 pub(super) const RUNES: usize = BASE + 3;
+pub(super) const INSPECT: usize = BASE + 4;
+pub(super) const INSPECT_LABEL: &str = "Item Inspector · read copied item on Ctrl+C";
 const SHOW: usize = BASE + 1;
 const MINIMIZE: usize = BASE + 2;
 const RUN: windows_sys::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
@@ -74,6 +76,7 @@ fn populate(menu: HMENU, index: usize, s: &Settings, m: &Market) -> Option<()> {
     match index {
         0 => {
             add(menu, RUNES, !u.runes_disabled, "Enable Rune Assistant")?;
+            add(menu, INSPECT, u.inspect_items, INSPECT_LABEL)?;
             add(menu, STARTUP, startup(), "Launch at Windows sign-in")?;
             add(menu, SHOW, u.show_settings, "Open settings at launch")?;
             add(menu, MINIMIZE, !u.minimize, "Minimize to tray")?;
@@ -113,6 +116,7 @@ fn populate(menu: HMENU, index: usize, s: &Settings, m: &Market) -> Option<()> {
         }
         4 => market_menu(menu, m)?,
         5 => {
+            add(menu, INSPECT, u.inspect_items, INSPECT_LABEL)?;
             add(
                 menu,
                 PRICING,
@@ -136,6 +140,7 @@ pub fn apply(s: &mut Settings, id: usize) -> io::Result<()> {
     let v = id % 10;
     match id {
         RUNES => u.runes_disabled = !u.runes_disabled,
+        INSPECT => u.inspect_items = !u.inspect_items,
         STARTUP => return toggle_startup(),
         SHOW => u.show_settings = !u.show_settings,
         MINIMIZE => u.minimize = !u.minimize,
@@ -351,7 +356,12 @@ impl Panel {
                     LANGUAGE[u.language]
                 ),
                 if u.runes_disabled {
-                    "Rune Assistant off\nEnable in General".into()
+                    if u.inspect_items {
+                        "Item Inspector · Ctrl + C\nRune Assistant off"
+                    } else {
+                        "Shortcuts off\nEnable in General"
+                    }
+                    .into()
                 } else {
                     format!(
                         "{} to scan\nPin {}  ·  {}",
@@ -390,9 +400,14 @@ impl Panel {
                     m.options.minimum
                 ),
                 format!(
-                    "{:?} pricing  ·  Diagnostics {}\nNo screenshots saved",
+                    "{:?} pricing  ·  Diagnostics {}\nItem clipboard reading {}",
                     m.options.mode,
-                    if s.diagnostics { "on" } else { "off" }
+                    if s.diagnostics { "on" } else { "off" },
+                    if u.inspect_items {
+                        "on · Ctrl + C"
+                    } else {
+                        "off"
+                    }
                 ),
                 format!(
                     "RuneRunner {}\nCredits and licenses",
@@ -461,6 +476,10 @@ fn feature_toggle_preserves_previous_preferences() {
     assert!(s.display.detailed);
     assert_eq!(s.display.percent(), 125);
     let old = s.display;
+    assert!(!old.inspect_items);
+    apply(&mut s, INSPECT).unwrap();
+    assert!(Settings::load(dir.clone()).unwrap().display.inspect_items);
+    apply(&mut s, INSPECT).unwrap();
     s.save(false, Shortcut::F8).unwrap();
     apply(&mut s, RUNES).unwrap();
     let mut restored = Settings::load(dir.clone()).unwrap();
@@ -498,6 +517,20 @@ fn native_preferences() {
             assert_ne!(state, u32::MAX);
             assert_eq!(state & MF_CHECKED != 0, !disabled);
             DestroyMenu(general);
+        }
+        for id in [INSPECT, RUNES, INSPECT, RUNES] {
+            apply(&mut s, id).unwrap();
+            app.configure(&s).unwrap();
+            assert_eq!(
+                app.monitoring(),
+                s.display.inspect_items || !s.display.runes_disabled
+            );
+            let privacy = CreatePopupMenu();
+            populate(privacy, 5, &s, &m).unwrap();
+            let state = GetMenuState(privacy, INSPECT as u32, MF_BYCOMMAND);
+            assert_ne!(state, u32::MAX);
+            assert_eq!(state & MF_CHECKED != 0, s.display.inspect_items);
+            DestroyMenu(privacy);
         }
         drop(app);
         for i in 0..6 {

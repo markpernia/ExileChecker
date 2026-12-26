@@ -3,6 +3,8 @@ mod app;
 mod capture;
 mod game;
 mod input;
+mod inspector;
+mod item;
 mod overlay;
 mod runes;
 mod settings;

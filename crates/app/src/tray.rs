@@ -383,8 +383,8 @@ impl Tray {
             } else {
                 MF_UNCHECKED
             };
-            let status = if settings.display.runes_disabled {
-                w!("RuneRunner  ·  Rune Assistant off")
+            let status = if settings.display.runes_disabled && !settings.display.inspect_items {
+                w!("RuneRunner  ·  Game shortcuts off")
             } else if game::running() {
                 w!("RuneRunner  ·  PoE2 detected")
             } else {
@@ -393,6 +393,13 @@ impl Tray {
             if AppendMenuW(menu, MF_DISABLED | MF_GRAYED, 0, status) == 0
                 || AppendMenuW(menu, MF_SEPARATOR, 0, null()) == 0
                 || AppendMenuW(menu, MF_STRING, panel::OPEN, w!("Settings…")) == 0
+                || add(
+                    menu,
+                    panel::INSPECT,
+                    settings.display.inspect_items,
+                    panel::INSPECT_LABEL,
+                )
+                .is_none()
                 || add(
                     menu,
                     panel::RUNES,

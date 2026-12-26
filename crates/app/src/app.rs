@@ -3,7 +3,9 @@
 use crate::{
     game,
     input::{self, Action, Keys},
+    inspector::{self, Inspector},
     market::Market,
+    overlay::Overlay,
     runes::RuneAssistant,
     settings::Settings,
 };
@@ -16,12 +18,15 @@ pub struct App {
     monitor: Option<game::Monitor>,
     keys: Keys,
     runes: Option<RuneAssistant>,
+    inspector: Inspector,
+    // Exactly one native overlay. Reuse the rune window when both are enabled.
+    standalone: Option<Overlay>,
 }
 
 impl App {
     #[cfg(test)]
     pub fn monitoring(&self) -> bool {
-        self.monitor.is_some() && self.runes.is_some()
+        self.monitor.is_some() && self.window().is_some()
     }
 
     pub fn new(tray: HWND, settings: &Settings) -> io::Result<Self> {
@@ -31,14 +36,29 @@ impl App {
             monitor: None,
             keys: Keys::default(),
             runes: None,
+            inspector: Inspector::default(),
+            standalone: None,
         };
         app.configure(settings)?;
         Ok(app)
     }
     pub fn configure(&mut self, settings: &Settings) -> io::Result<()> {
+        self.dismiss();
+        self.keys.reset();
         if settings.display.runes_disabled {
             self.runes = None;
+            if settings.display.inspect_items {
+                if self.standalone.is_none() {
+                    self.standalone = Some(Overlay::new()?);
+                }
+                if let Some(window) = &mut self.standalone {
+                    window.configure(settings.display);
+                }
+            } else {
+                self.standalone = None;
+            }
         } else {
+            self.standalone = None;
             if self.runes.is_none() {
                 self.runes = Some(RuneAssistant::new(self.tray)?);
             }
@@ -46,7 +66,7 @@ impl App {
                 runes.configure(settings);
             }
         }
-        if self.runes.is_none() {
+        if self.runes.is_none() && !settings.display.inspect_items {
             self.monitor = None;
         } else if self.monitor.is_none() {
             self.monitor = Some(game::Monitor::new(self.tray)?);
@@ -62,6 +82,7 @@ impl App {
             null_mut()
         };
         if next != self.target {
+            self.hide_inspection();
             if let Some(runes) = &mut self.runes {
                 runes.attach(next);
             }
@@ -76,8 +97,21 @@ impl App {
         Ok(())
     }
     pub fn dismiss(&mut self) {
+        self.hide_inspection();
         if let Some(runes) = &mut self.runes {
             runes.cancel();
+        }
+    }
+    fn window(&self) -> Option<&Overlay> {
+        self.standalone
+            .as_ref()
+            .or_else(|| self.runes.as_ref().map(RuneAssistant::overlay))
+    }
+    fn hide_inspection(&mut self) {
+        if self.inspector.cancel(self.tray)
+            && let Some(window) = self.window()
+        {
+            window.hide();
         }
     }
     pub fn update_prices(&mut self, prices: &Market, settings: &Settings) {
@@ -96,6 +130,20 @@ impl App {
         }
         match msg.message {
             game::FOCUS => self.refresh()?,
+            WM_TIMER if msg.wParam == inspector::READ && settings.display.inspect_items => {
+                if let Some(lines) = self.inspector.finish(self.tray, self.target)
+                    && let Some(window) = self.window()
+                {
+                    window.banner(self.target, lines.into(), self.target);
+                }
+            }
+            WM_TIMER if msg.wParam == inspector::HIDE => {
+                if self.inspector.expire(self.tray)
+                    && let Some(window) = self.window()
+                {
+                    window.hide();
+                }
+            }
             WM_INPUT => {
                 if self.target.is_null() {
                     return Ok(());
@@ -104,6 +152,31 @@ impl App {
                     return self.refresh();
                 }
                 let action = self.keys.action(msg.lParam, settings.shortcut, self.target);
+                match action {
+                    Action::ControlDown => self.inspector.control_down(),
+                    Action::Release => self.inspector.control_up(),
+                    Action::CopyItem => {
+                        if let Some(runes) = &mut self.runes {
+                            runes.cancel();
+                        }
+                        if let Some(window) = self.window() {
+                            window.hide();
+                        }
+                        self.inspector.start(self.tray);
+                        return Ok(());
+                    }
+                    Action::Hide
+                    | Action::Movement
+                    | Action::Start
+                    | Action::Scroll
+                    | Action::ClickUp
+                    | Action::MiddleUp
+                    | Action::Recheck => self.hide_inspection(),
+                    _ => {}
+                }
+                if self.inspector.active() {
+                    return Ok(());
+                }
                 if let Some(runes) = &mut self.runes {
                     let scan = runes.apply(action, settings.shortcut)?;
                     if action == Action::Pin {
@@ -114,11 +187,12 @@ impl App {
                     }
                 }
             }
-            _ => {
+            _ if !self.inspector.active() => {
                 if let Some(runes) = &mut self.runes {
                     runes.handle(msg, &settings.planner);
                 }
             }
+            _ => {}
         }
         Ok(())
     }

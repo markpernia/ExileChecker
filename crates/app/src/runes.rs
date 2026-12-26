@@ -108,6 +108,9 @@ pub struct RuneAssistant {
     hide_on_release: bool,
 }
 impl RuneAssistant {
+    pub fn overlay(&self) -> &Overlay {
+        &self.overlay
+    }
     pub fn new(tray: HWND) -> io::Result<Self> {
         let overlay = Overlay::new()?;
         Ok(Self {
@@ -742,6 +745,17 @@ fn desktop_integration() {
         assert!((r.left + r.right - 2 * origin.x - client.right).abs() <= 1);
         assert_eq!(origin.y + client.bottom - r.bottom, client.bottom / 10);
         assert_eq!(GetForegroundWindow(), original);
+        game.overlay.banner(
+            fixture,
+            vec![
+                "5× Greater Exalted Orb".into(),
+                "Currency · Stackable Currency".into(),
+            ],
+            original,
+        );
+        assert!(game.overlay.visible());
+        assert_eq!(GetForegroundWindow(), original);
+        assert!(crate::overlay::displayed_labels()[0].contains("5× Greater Exalted Orb"));
         // A lost focus event must invalidate both the capture and queued input.
         let cancel = Arc::new(AtomicBool::new(false));
         let (sender, result) = mpsc::channel();
@@ -758,6 +772,7 @@ fn desktop_integration() {
         assert!(!game.pending_check && !game.overlay.pinned && game.armed.is_none());
         assert!(!game.apply(Action::ClickUp, Shortcut::Left).unwrap());
         assert_eq!(IsWindowVisible(game.overlay.hwnd), 0);
+        assert!(crate::overlay::displayed_labels().is_empty());
         drop(game);
         DestroyWindow(fixture);
     }

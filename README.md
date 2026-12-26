@@ -11,6 +11,12 @@ RuneRunner helps you choose a reward from **Runeshape Combinations** in Path of 
 
 **Want prices?** Right-click the tray diamond, open **Market prices**, choose **Online · poe.ninja**, and check that the selected league matches your character. Pricing starts off. You can still use recommendations and chase targets offline.
 
+## Inspect a copied item (development preview)
+
+Right-click the tray diamond and enable **Item Inspector · read copied item on Ctrl+C**. It starts off. Hover an item in your inventory or stash and press **Ctrl + C**. A short banner above the HUD shows the name, quantity or equipment details. Press **Esc** to dismiss it. The preview supports English text and does not price copied items yet.
+
+RuneRunner checks for a fresh copy from the focused game and reads the text at most once per shortcut. If the clipboard is busy, the copy is unchanged, or the game cannot be verified as the source, hover the item and press the shortcut again. RuneRunner does not write to the clipboard, log the text, or send it online. The game's copy stays on the Windows clipboard. You can turn the feature off under **Settings → Privacy**.
+
 ## Reading the cards
 
 | Card | What it means |
@@ -39,7 +45,7 @@ Scrolling clears the cards. Repeat the shortcut when the rows settle. If you pre
 
 ## Make it yours
 
-Use **Enable Rune Assistant** in the tray menu or **Settings → General** to pause or resume scanning. Turning it off closes the cards and stops game shortcut handling. Your shortcuts, chase targets, and display preferences are preserved.
+Use **Enable Rune Assistant** in the tray menu or **Settings → General** to pause or resume scanning. Turning it off closes the cards. The Item Inspector works independently. Turn both off to stop game shortcut handling. Your shortcuts, chase targets, and display preferences are preserved.
 
 - **Overlay** adjusts card size, opacity, placement, and names-only mode. Choose **Hide on Ctrl release** in the tray for hold-to-show behavior. Pinning keeps cards visible after you release Ctrl.
 - **Recommendations → Detailed planner** shows which recipes to keep, chase, or spread. Danger ratings are general guidance and cannot account for your character.

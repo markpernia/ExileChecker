@@ -31,6 +31,9 @@ pub fn register(target: HWND) -> io::Result<()> {
 
 #[derive(Default)]
 pub struct Keys {
+    inspect: bool,
+    copy_held: bool,
+    ctrl_held: bool,
     f8: bool,
     pin: u16,
     dismiss: u16,
@@ -38,6 +41,8 @@ pub struct Keys {
 }
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Action {
+    ControlDown,
+    CopyItem,
     MiddleUp,
     ClickUp,
     Pin,
@@ -52,10 +57,13 @@ pub enum Action {
 }
 impl Keys {
     pub fn reset(&mut self) {
+        self.ctrl_held = false;
+        self.copy_held = false;
         self.f8 = false;
         self.held = false;
     }
     pub fn configure(&mut self, display: Display) {
+        self.inspect = display.inspect_items;
         self.pin = [VK_F9, VK_F10, 0][display.pin_key];
         self.dismiss = [0, VK_F11, VK_END][display.dismiss_key];
     }
@@ -70,6 +78,15 @@ impl Keys {
     }
 
     fn keyboard(&mut self, key: u16, up: bool, shortcut: Shortcut) -> Action {
+        self.key_event(key, up, shortcut, ctrl_only)
+    }
+    fn key_event(
+        &mut self,
+        key: u16,
+        up: bool,
+        shortcut: Shortcut,
+        ctrl_only: impl Fn() -> bool,
+    ) -> Action {
         match key {
             k if k != 0 && k == self.pin => {
                 let first = !up && !self.held;
@@ -81,7 +98,26 @@ impl Keys {
                 }
             }
             k if k != 0 && k == self.dismiss && !up && ctrl_only() => Action::Hide,
-            VK_CONTROL | VK_LCONTROL | VK_RCONTROL if up => Action::Release,
+            VK_CONTROL | VK_LCONTROL | VK_RCONTROL => {
+                let first = !self.ctrl_held;
+                self.ctrl_held = !up;
+                if up {
+                    Action::Release
+                } else if first && self.inspect {
+                    Action::ControlDown
+                } else {
+                    Action::None
+                }
+            }
+            VK_C if self.inspect => {
+                let first = !up && !self.copy_held;
+                self.copy_held = !up;
+                if first && ctrl_only() {
+                    Action::CopyItem
+                } else {
+                    Action::None
+                }
+            }
             VK_MENU | VK_LMENU | VK_RMENU if up => Action::None,
             VK_ESCAPE if !up => Action::Hide,
             VK_W | VK_A | VK_S | VK_D if !up => Action::Movement,
@@ -245,6 +281,31 @@ fn focus_reset_clears_held_keys_but_preserves_bindings() {
     assert_eq!((keys.pin, keys.dismiss), (VK_F10, VK_END));
     assert_eq!(keys.keyboard(VK_F8, false, Shortcut::F8), Action::Start);
     assert_eq!(keys.keyboard(VK_C, false, Shortcut::F8), Action::None);
+}
+#[test]
+fn copy_is_opt_in_once_per_press() {
+    let mut keys = Keys::default();
+    let copy = |k: &mut Keys, up, ctrl| k.key_event(VK_C, up, Shortcut::Left, || ctrl);
+    assert_eq!(copy(&mut keys, false, true), Action::None);
+    keys.configure(Display {
+        inspect_items: true,
+        ..Default::default()
+    });
+    assert_eq!(copy(&mut keys, false, false), Action::None);
+    assert_eq!(copy(&mut keys, false, true), Action::None);
+    assert_eq!(copy(&mut keys, true, true), Action::None);
+    assert_eq!(
+        keys.keyboard(VK_CONTROL, false, Shortcut::Left),
+        Action::ControlDown
+    );
+    assert_eq!(
+        keys.keyboard(VK_CONTROL, false, Shortcut::Left),
+        Action::None
+    );
+    assert_eq!(copy(&mut keys, false, true), Action::CopyItem);
+    assert_eq!(copy(&mut keys, false, true), Action::None);
+    keys.reset();
+    assert_eq!(copy(&mut keys, false, true), Action::CopyItem);
 }
 #[test]
 fn pin_only_overrides_ctrl_release() {
