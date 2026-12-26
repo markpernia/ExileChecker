@@ -1,4 +1,13 @@
-# RuneRunner 1.1.0 · Personal build review
+# RuneRunner 1.1.1 · Personal build review
+
+## Release privacy
+
+Earlier Windows binaries included the builder's profile path. Keep those
+copies private. The release script now remaps local source paths, and
+packaging rejects common Windows profile paths and known build directories
+in the executable. This check covers common path leaks, not all metadata.
+Distribute only reviewed artifacts. Never archive a working directory,
+Git metadata, or build caches as a release.
 
 ## Release notes
 
@@ -70,7 +79,7 @@ verification on Windows runners and has not been run on GitHub in this review.
 ## Release checks
 
 The local Windows GNU x64 build passed formatting, Clippy with warnings
-denied, and 42 standard tests. Five additional checks passed for the 33
+denied, and 42 standard tests. On 1.1.0 five additional checks passed for the 33
 rune samples, screenshot recognition across resolutions, native overlay
 behavior, rendered Ward and Mind labels, and Windows OCR on a saved
 game screenshot. These checks cover known examples. They cannot guarantee

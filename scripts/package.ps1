@@ -8,6 +8,7 @@ try {
     $exe = Get-Item -LiteralPath 'target/release/RuneRunner.exe'
     if ($exe.VersionInfo.ProductVersion -ne $version) {throw 'Version resource mismatch'}
     if ($exe.Length -ge 15MB) {throw 'Release exceeds the size target'}
+    & "$PSScriptRoot/check-paths.ps1" -Exe $exe.FullName
     $dir = New-Item -ItemType Directory -Path "target/package-$([Guid]::NewGuid())"
     $components = $metadata.packages | Where-Object source | Sort-Object name,version
     if ($components | Where-Object { !$_.license }) {throw 'Dependency missing license information'}

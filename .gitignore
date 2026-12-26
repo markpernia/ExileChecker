@@ -3,3 +3,14 @@
 /icons/*.png
 /poe2_item_icons/
 /release/
+.env
+.env.*
+*.pfx
+*.p12
+*.key
+*.pem
+*.log
+settings.toml
+display.json
+market.json
+prices.json

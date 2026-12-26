@@ -1,4 +1,4 @@
-param([switch]$Test)
+param([switch]$Test, [switch]$NoInstall)
 $ErrorActionPreference = 'Stop'
 $previous = $env:RUSTUP_TOOLCHAIN, $env:RUSTFLAGS, $env:PATH, $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER
 Push-Location "$PSScriptRoot\.."
@@ -14,9 +14,8 @@ try {
         cargo test --locked
         if ($LASTEXITCODE) {throw 'Tests failed'}
     }
-    cargo build --locked --release
-    if ($LASTEXITCODE) {throw 'Build failed'}
-    Copy-Item target/release/RuneRunner.exe ./RuneRunner.exe
+    & "$PSScriptRoot/build-release.ps1"
+    if (!$NoInstall) { Copy-Item target/release/RuneRunner.exe ./RuneRunner.exe }
 } finally {
     $env:RUSTUP_TOOLCHAIN, $env:RUSTFLAGS, $env:PATH, $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = $previous
     Pop-Location
