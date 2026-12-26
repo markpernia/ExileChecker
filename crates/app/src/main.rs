@@ -1,7 +1,10 @@
 #![windows_subsystem = "windows"]
+mod app;
 mod capture;
 mod game;
+mod input;
 mod overlay;
+mod runes;
 mod settings;
 mod tray;
 

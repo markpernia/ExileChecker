@@ -56,7 +56,13 @@ fn main() {
     println!("cargo:rerun-if-changed=Cargo.toml");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let version = env!("CARGO_PKG_VERSION");
-    let numbers = version.replace('.', ",");
+    // Windows requires numeric FILEVERSION fields even for development builds.
+    let numbers = format!(
+        "{},{},{}",
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR"),
+        env!("CARGO_PKG_VERSION_PATCH")
+    );
     fs::write(out.join("RuneRunner.ico"), icon()).unwrap();
     let script = format!(
         r#"1 ICON "RuneRunner.ico"

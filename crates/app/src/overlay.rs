@@ -366,7 +366,9 @@ impl Overlay {
                 null(),
             );
             if window.is_null() {
-                return Err(io::Error::last_os_error());
+                let error = io::Error::last_os_error();
+                UnregisterClassW(cls.lpszClassName, cls.hInstance);
+                return Err(error);
             }
             let overlay = Self {
                 hwnd: window,
@@ -597,6 +599,9 @@ impl Overlay {
             UpdateWindow(self.hwnd);
         }
     }
+    pub fn visible(&self) -> bool {
+        unsafe { IsWindowVisible(self.hwnd) != 0 }
+    }
     pub fn hide(&self) {
         unsafe {
             ShowWindow(self.hwnd, SW_HIDE);
@@ -607,6 +612,9 @@ impl Drop for Overlay {
     fn drop(&mut self) {
         unsafe {
             DestroyWindow(self.hwnd);
+            // The assistant can be disabled and re-enabled in the same process.
+            UnregisterClassW(w!("RuneRunner.Overlay"), GetModuleHandleW(null()));
+            MARKS.with_borrow_mut(Vec::clear);
         }
     }
 }

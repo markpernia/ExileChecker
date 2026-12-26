@@ -39,6 +39,8 @@ Scrolling clears the cards. Repeat the shortcut when the rows settle. If you pre
 
 ## Make it yours
 
+Use **Enable Rune Assistant** in the tray menu or **Settings → General** to pause or resume scanning. Turning it off closes the cards and stops game shortcut handling. Your shortcuts, chase targets, and display preferences are preserved.
+
 - **Overlay** adjusts card size, opacity, placement, and names-only mode. Choose **Hide on Ctrl release** in the tray for hold-to-show behavior. Pinning keeps cards visible after you release Ctrl.
 - **Recommendations → Detailed planner** shows which recipes to keep, chase, or spread. Danger ratings are general guidance and cannot account for your character.
 - **Market prices → Cached only** uses previously saved prices offline. **Off** hides prices and disables market ranking.

@@ -270,6 +270,8 @@ mod tests {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Display {
+    // Missing in v1.1.2 settings. Keep the existing assistant enabled on upgrade.
+    pub runes_disabled: bool,
     pub timing: usize,
     pub detailed: bool,
     pub opacity: usize,

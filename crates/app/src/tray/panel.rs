@@ -6,6 +6,7 @@ pub const OPEN: usize = 8;
 pub const CHOOSE: u32 = WM_APP + 37;
 const BASE: usize = 1000;
 const STARTUP: usize = BASE;
+pub(super) const RUNES: usize = BASE + 3;
 const SHOW: usize = BASE + 1;
 const MINIMIZE: usize = BASE + 2;
 const RUN: windows_sys::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
@@ -72,6 +73,7 @@ fn populate(menu: HMENU, index: usize, s: &Settings, m: &Market) -> Option<()> {
     let u = s.display;
     match index {
         0 => {
+            add(menu, RUNES, !u.runes_disabled, "Enable Rune Assistant")?;
             add(menu, STARTUP, startup(), "Launch at Windows sign-in")?;
             add(menu, SHOW, u.show_settings, "Open settings at launch")?;
             add(menu, MINIMIZE, !u.minimize, "Minimize to tray")?;
@@ -133,6 +135,7 @@ pub fn apply(s: &mut Settings, id: usize) -> io::Result<()> {
     let mut u = s.display;
     let v = id % 10;
     match id {
+        RUNES => u.runes_disabled = !u.runes_disabled,
         STARTUP => return toggle_startup(),
         SHOW => u.show_settings = !u.show_settings,
         MINIMIZE => u.minimize = !u.minimize,
@@ -347,12 +350,16 @@ impl Panel {
                     },
                     LANGUAGE[u.language]
                 ),
-                format!(
-                    "{} to scan\nPin {}  ·  {}",
-                    s.shortcut.label(),
-                    PIN[u.pin_key],
-                    DISMISS[u.dismiss_key]
-                ),
+                if u.runes_disabled {
+                    "Rune Assistant off\nEnable in General".into()
+                } else {
+                    format!(
+                        "{} to scan\nPin {}  ·  {}",
+                        s.shortcut.label(),
+                        PIN[u.pin_key],
+                        DISMISS[u.dismiss_key]
+                    )
+                },
                 format!(
                     "{} opacity  ·  {} scale  ·  {}\n{}",
                     OPACITY[u.opacity],
@@ -444,6 +451,29 @@ impl Drop for Panel {
 }
 
 #[test]
+fn feature_toggle_preserves_previous_preferences() {
+    let dir = std::env::temp_dir().join(format!("rr-feature-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("display.json");
+    std::fs::write(&path, br#"{"scale":4,"pin_key":1,"detailed":true}"#).unwrap();
+    let mut s = Settings::load(dir.clone()).unwrap();
+    assert!(!s.display.runes_disabled);
+    assert!(s.display.detailed);
+    assert_eq!(s.display.percent(), 125);
+    let old = s.display;
+    s.save(false, Shortcut::F8).unwrap();
+    apply(&mut s, RUNES).unwrap();
+    let mut restored = Settings::load(dir.clone()).unwrap();
+    assert!(restored.display.runes_disabled);
+    assert_eq!(restored.shortcut, Shortcut::F8);
+    apply(&mut restored, RUNES).unwrap();
+    assert_eq!(Settings::load(dir.clone()).unwrap().display, old);
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_file(dir.join("settings.toml")).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
 #[ignore = "interactive Windows desktop"]
 fn native_preferences() {
     crate::game::dpi();
@@ -454,6 +484,22 @@ fn native_preferences() {
     panel.show(&s, &m).unwrap();
     unsafe {
         assert_ne!(IsWindowVisible(panel.hwnd), 0);
+        apply(&mut s, RUNES).unwrap();
+        let mut app = crate::app::App::new(panel.hwnd, &s).unwrap();
+        for disabled in [true, false, true, false] {
+            if s.display.runes_disabled != disabled {
+                apply(&mut s, RUNES).unwrap();
+                app.configure(&s).unwrap();
+            }
+            assert_eq!(app.monitoring(), !disabled);
+            let general = CreatePopupMenu();
+            populate(general, 0, &s, &m).unwrap();
+            let state = GetMenuState(general, RUNES as u32, MF_BYCOMMAND);
+            assert_ne!(state, u32::MAX);
+            assert_eq!(state & MF_CHECKED != 0, !disabled);
+            DestroyMenu(general);
+        }
+        drop(app);
         for i in 0..6 {
             let menu = CreatePopupMenu();
             assert!(populate(menu, i, &s, &m).is_some());

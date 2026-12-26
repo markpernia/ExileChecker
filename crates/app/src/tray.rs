@@ -383,7 +383,9 @@ impl Tray {
             } else {
                 MF_UNCHECKED
             };
-            let status = if game::running() {
+            let status = if settings.display.runes_disabled {
+                w!("RuneRunner  ·  Rune Assistant off")
+            } else if game::running() {
                 w!("RuneRunner  ·  PoE2 detected")
             } else {
                 w!("RuneRunner  ·  Waiting for PoE2")
@@ -391,6 +393,13 @@ impl Tray {
             if AppendMenuW(menu, MF_DISABLED | MF_GRAYED, 0, status) == 0
                 || AppendMenuW(menu, MF_SEPARATOR, 0, null()) == 0
                 || AppendMenuW(menu, MF_STRING, panel::OPEN, w!("Settings…")) == 0
+                || add(
+                    menu,
+                    panel::RUNES,
+                    !settings.display.runes_disabled,
+                    "Enable Rune Assistant",
+                )
+                .is_none()
                 || Shortcut::ALL.iter().enumerate().any(|(i, k)| {
                     let flags = if *k == settings.shortcut {
                         MF_CHECKED
@@ -464,13 +473,13 @@ impl Drop for Tray {
 pub fn run(settings: &mut Settings) -> io::Result<()> {
     game::dpi();
     let tray = Tray::create()?;
-    let mut game = game::Game::new(tray.0.hWnd)?;
+    let mut app = crate::app::App::new(tray.0.hWnd, settings)?;
     let mut prices = Market::open(settings.dir.clone());
     let mut panel = panel::Panel::default();
     if settings.display.show_settings {
         panel.show(settings, &prices)?;
     }
-    game.update_prices(prices.view(), &settings.planner);
+    app.update_prices(&prices, settings);
     let mut msg = MSG::default();
     // SAFETY: GetMessage blocks on this thread's queue and initializes msg on success.
     unsafe {
@@ -480,7 +489,7 @@ pub fn run(settings: &mut Settings) -> io::Result<()> {
                 0 => return Ok(()),
                 _ => {}
             }
-            game.handle(&msg, settings)?;
+            app.handle(&msg, settings, &mut prices)?;
             if !panel.hwnd.is_null()
                 && (WM_KEYFIRST..=WM_KEYLAST).contains(&msg.message)
                 && (msg.hwnd == panel.hwnd || IsChild(panel.hwnd, msg.hwnd) != 0)
@@ -488,19 +497,16 @@ pub fn run(settings: &mut Settings) -> io::Result<()> {
             {
                 continue;
             }
-            if std::mem::take(&mut game.market_requested) && !settings.planner.names_only {
-                prices.request(tray.0.hWnd as isize);
-            }
             match msg.message {
                 market::READY => {
                     if prices.collect() {
-                        game.update_prices(prices.view(), &settings.planner);
+                        app.update_prices(&prices, settings);
                         panel.update(settings, &prices);
                     }
                 }
                 RESTORE => tray.add()?,
                 SHOW_MENU | panel::CHOOSE if msg.hwnd == tray.0.hWnd || msg.hwnd == panel.hwnd => {
-                    game.cancel();
+                    app.dismiss();
                     prices.collect();
                     let id = if msg.message == SHOW_MENU {
                         tray.menu(settings, &prices)?
@@ -575,9 +581,8 @@ pub fn run(settings: &mut Settings) -> io::Result<()> {
                     }
                     prices.collect();
                     panel.update(settings, &prices);
-                    game.update_prices(prices.view(), &settings.planner);
-                    game.refresh()?;
-                    game.finish(&settings.planner);
+                    app.configure(settings)?;
+                    app.update_prices(&prices, settings);
                 }
                 _ => {
                     TranslateMessage(&msg);
