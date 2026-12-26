@@ -24,14 +24,12 @@ the separate stable-x86_64-pc-windows-gnu host toolchain and Clippy:
 ./scripts/build-local.ps1 -Test
 ./scripts/smoke.ps1 -Exe "$PWD\RuneRunner.exe"
 ./scripts/package.ps1 -Platform x86_64-pc-windows-gnu
-# Optional personal archive containing the local catalog icons
-./scripts/package.ps1 -Platform x86_64-pc-windows-gnu -Personal
 ```
 
 The LLVM-MinGW directory is under target and will be removed by cargo clean. To restore
 it, extract the x86_64 UCRT archive from the upstream LLVM-MinGW 20261215
 release under target after checking its published SHA-256 digest.
-Only RuneRunner.exe is needed to run the application.
+Test the packaged executable beside its bundled `icons` directory.
 
 For dependency checks run `cargo audit` with cargo-audit installed. The
 Windows CI workflow performs this check on pushes and pull requests.
@@ -98,6 +96,12 @@ cover two to four icons per row. Longer rows up to ten slots are supported
 by the geometry code but have not been verified in gameplay screenshots.
 
 ## Local icon import
+
+The standard package includes the 188 tracked PNGs listed in
+`icons/bundled.txt`. A clean checkout contains all required artwork.
+Packaging fails if a listed file is missing. To add a new release icon,
+verify its name in `icons/item-names.txt`, add it to the manifest and
+explicitly stage that PNG with `git add -f`. Other local PNGs stay ignored.
 
 To import a local download, place the folder containing `index.csv` and
 its images at `poe2_item_icons` in the project root. With Python and Pillow

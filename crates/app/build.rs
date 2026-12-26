@@ -70,7 +70,7 @@ BEGIN
  BEGIN
   BLOCK "040904b0"
   BEGIN
-   VALUE "FileDescription", "RuneRunner personal overlay\0"
+   VALUE "FileDescription", "RuneRunner overlay\0"
    VALUE "ProductName", "RuneRunner\0"
    VALUE "OriginalFilename", "RuneRunner.exe\0"
    VALUE "FileVersion", "{version}\0"

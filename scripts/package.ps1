@@ -1,4 +1,4 @@
-param([string]$Platform = 'x86_64-pc-windows-msvc', [switch]$Personal)
+param([string]$Platform = 'x86_64-pc-windows-msvc')
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 try {
@@ -19,21 +19,27 @@ try {
     New-Item -ItemType Directory -Path "$dir/icons" | Out-Null
     Copy-Item -LiteralPath 'icons/item-names.txt' -Destination "$dir/icons"
     $stem = "RuneRunner-$version"
-    if ($Personal) {
-        $stem += '-personal'
-        $names = Get-Content -LiteralPath 'icons/item-names.txt'
-        $icons = @(Get-ChildItem -LiteralPath icons -File -Filter '*.png' |
-            Where-Object { !$_.LinkType -and $_.Name -in $names })
-        if (!$icons.Count) {throw 'No local catalog icons to include'}
-        foreach ($icon in $icons) {
-            Copy-Item -LiteralPath $icon.FullName -Destination "$dir/icons"
+    $names = Get-Content -LiteralPath 'icons/item-names.txt' -Encoding utf8
+    $icons = @(Get-Content -LiteralPath 'icons/bundled.txt' -Encoding utf8)
+    if (!$icons.Count -or ($icons | Sort-Object -Unique).Count -ne $icons.Count) {
+        throw 'Empty or duplicate icon manifest'
+    }
+    foreach ($name in $icons) {
+        if ($name -notin $names -or $name -notmatch '^[^/\\:]+\.png$') {throw "Invalid icon name: $name"}
+        $icon = Get-Item -LiteralPath "icons/$name"
+        if ($icon.LinkType -or $icon.PSIsContainer -or !$icon.Length -or $icon.Length -gt 512KB) {
+            throw "Invalid release icon: $name"
         }
+        Copy-Item -LiteralPath $icon.FullName -Destination "$dir/icons"
     }
     $zip = "$stem-windows-x64.zip"
     New-Item -ItemType Directory -Path release -Force | Out-Null
     Compress-Archive -Path "$dir/*" -DestinationPath "release/$zip" -Force
     $archive = [System.IO.Compression.ZipFile]::OpenRead("$PWD/release/$zip")
     try {
+        foreach ($name in $icons) {
+            if (!$archive.GetEntry("icons/$name")) {throw "Missing packaged icon: $name"}
+        }
         $stream = $archive.GetEntry('RuneRunner.exe').Open()
         try {
             $archived = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash

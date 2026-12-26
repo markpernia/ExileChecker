@@ -4,7 +4,7 @@ RuneRunner helps you choose a reward from **Runeshape Combinations** in Path of 
 
 ## Your first run
 
-1. Extract the Windows x64 ZIP into a folder you own. Start **RuneRunner.exe** as a normal user. Look for the diamond in the Windows system tray.
+1. Extract the entire Windows x64 ZIP into a folder you own. Keep the included `icons` folder next to **RuneRunner.exe**. Start the app as a normal user and look for the diamond in the Windows system tray.
 2. Run Path of Exile 2 in windowed or borderless mode. English reward names give the best results.
 3. Hold **Ctrl + Alt** and left-click the button that opens **Runeshape Combinations**. Release both keys. The cards stay visible by default.
 4. Choose a rune in the game. Closing the list, moving with **W/A/S/D**, or switching windows dismisses the cards. Press **Esc** to clear them manually. The game also receives Esc.
@@ -43,7 +43,7 @@ Scrolling clears the cards. Repeat the shortcut when the rows settle. If you pre
 - **Recommendations → Detailed planner** shows which recipes to keep, chase, or spread. Danger ratings are general guidance and cannot account for your character.
 - **Market prices → Cached only** uses previously saved prices offline. **Off** hides prices and disables market ranking.
 - **General** offers English or Spanish prompts. Item and rune names stay in English.
-- **Optional icons** go in the `icons` folder beside the executable. Use trusted PNG files named as shown in [the icon list](icons/item-names.txt), then restart RuneRunner. The standard ZIP works without artwork.
+- **Item icons** come with RuneRunner. The ZIP includes 188 images. Some currency tiers share a base icon with II or III in the corner. If icons are missing, extract the full ZIP again and restart RuneRunner.
 
 ## Troubleshooting
 

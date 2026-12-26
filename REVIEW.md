@@ -1,4 +1,4 @@
-# RuneRunner 1.1.1 · Personal build review
+# RuneRunner 1.1.2 · Release review
 
 ## Release privacy
 
@@ -17,7 +17,7 @@ Git metadata, or build caches as a release.
   reward text. A confirmed match determines the name, price and target.
   Unresolved equipment pairs share one representative icon.
 - Stacked currencies reuse base artwork with II and III tier indicators.
-  The personal archive includes the local item icons.
+  The single Windows archive includes 188 item icons.
 - Use Ctrl + Alt + Left Click again after scrolling or a missed opening.
   Esc, W/A/S/D, scrolling and focus changes dismiss the overlay.
 
@@ -89,9 +89,9 @@ recognition on every live encounter, UI language, or display configuration.
 
 Extract the ZIP into a user-owned folder. Run RuneRunner.exe once. The
 tray icon opens Settings. User preferences and market data are stored
-separately under %LOCALAPPDATA%\RuneRunner. Both ZIPs exclude settings, market
-data, test images and signing keys. Only the personal ZIP includes local
-artwork. Keep that archive private. Disable optional sign-in
+separately under %LOCALAPPDATA%\RuneRunner. The ZIP excludes settings, market
+data, test images and signing keys. The repository and ZIP contain third-party
+game artwork. Check redistribution rights before publishing either. Disable optional sign-in
 launch before moving or uninstalling the app. Exit from the tray first.
 
 Verify the archive and extracted executable with Get-FileHash -Algorithm
