@@ -20,6 +20,7 @@ pub struct Search {
 }
 #[derive(Clone)]
 struct Filter {
+    range: String,
     info: crate::item::ModInfo,
     label: String,
     text: String,
@@ -85,6 +86,7 @@ fn affix(line: &str, weapon: bool) -> Option<Filter> {
 impl Filter {
     fn new(label: &str, text: &str, field: Field, roll: f64) -> Self {
         let mut f = Self {
+            range: String::new(),
             info: Default::default(),
             label: label.into(),
             text: text.into(),

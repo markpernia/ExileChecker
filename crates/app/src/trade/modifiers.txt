@@ -619,6 +619,8 @@
 #% increased Spell Damage with Spells that cost Life|*de|1373860425
 #% increased Spell Physical Damage|*def|2768835289
 #% increased Spell damage for each 200 total Mana you have Spent Recently|*e|347220474
+#% increased Spirit|sdefhr|3984865854
+#% increased Spirit|Sdefir|1416406066
 #% increased Spirit Reservation Efficiency|*de|53386210
 #% increased Spirit Reservation Efficiency of Buff Skills per 100 Maximum Life|*e|3581035970
 #% increased Spirit Reservation Efficiency of Skills|*de|53386210

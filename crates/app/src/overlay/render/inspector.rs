@@ -189,6 +189,8 @@ impl Painter {
                     "PREFIX" => (0x213c33, 0x9fe5bb),
                     "SUFFIX" => (0x3c2b45, 0xdeb4fa),
                     "AUGMENT" => (0x174b72, 0xbfe5ff),
+                    "UNIQUE EXPLICIT" => (0x502e1b, 0xffb77d),
+                    "IMPLICIT" => (0x293d44, 0xa2d5da),
                     "PSEUDO" => (0x283345, 0xb6cff1),
                     _ => (0x36312c, 0xd4c9b8),
                 };
@@ -211,6 +213,19 @@ impl Painter {
                         11.,
                         fg,
                         true,
+                    )?;
+                }
+                if !row.range.is_empty() && row.tier.is_none() {
+                    let tx = bx + bw + 6.;
+                    text(
+                        &format!("Range {}", row.range),
+                        tx,
+                        top + 32.,
+                        276. - tx,
+                        15.,
+                        11.5,
+                        GOLD,
+                        false,
                     )?;
                 }
                 if !row.selectable {

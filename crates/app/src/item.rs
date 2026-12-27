@@ -128,6 +128,19 @@ fn stat_line(s: &str) -> bool {
         .any(|p| s.starts_with(p))
 }
 
+// Advanced copies annotate fixed effects. The annotation is not part of
+// the trade stat name. Strip only this exact trailing marker.
+pub fn modifier_text(line: &str) -> &str {
+    [
+        " — Unscalable Value",
+        " – Unscalable Value",
+        " - Unscalable Value",
+    ]
+    .into_iter()
+    .find_map(|s| line.strip_suffix(s))
+    .unwrap_or(line)
+}
+
 // A unique can have several modifier groups before its flavour text. Judge
 // each later group as a whole so fixed lines next to numeric rolls survive.
 fn finish_section(item: &mut Item<'_>, start: usize) {
@@ -141,7 +154,7 @@ fn finish_section(item: &mut Item<'_>, start: usize) {
             || line.ends_with("(fractured)")
             || include_str!("trade/modifiers.txt").lines().any(|row| {
                 row.split_once('|')
-                    .is_some_and(|(template, _)| template.eq_ignore_ascii_case(line))
+                    .is_some_and(|(template, _)| template.eq_ignore_ascii_case(modifier_text(line)))
             })
     });
     if !has_modifier {

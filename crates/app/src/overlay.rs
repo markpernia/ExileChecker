@@ -1003,7 +1003,17 @@ fn inspection_preview() {
     advanced.rarity = Some(crate::item::Rarity::Rare);
     advanced.icon = "Unique Helmet".into();
     advanced.editor = Some(crate::trade::editor::advanced_sample());
+    let mut club = example_card();
+    club.detail = "Unique · Runeforged Spiked Club · iLvl 79 · 20% quality · Corrupted".into();
+    club.editor = Some(crate::trade::editor::trenchtimbre_sample());
+    let mut sceptre = example_card();
+    sceptre.title = "Sylvan's Effigy".into();
+    sceptre.detail = "Unique · Stoic Sceptre · iLvl 84 · 20% quality · Corrupted".into();
+    sceptre.icon = "Unique Sceptre".into();
+    sceptre.editor = Some(crate::trade::editor::sceptre_sample());
     for (name, c) in [
+        ("sceptre", sceptre),
+        ("trenchtimbre", club),
         ("advanced", advanced),
         ("unique", unique),
         ("rare", rare),

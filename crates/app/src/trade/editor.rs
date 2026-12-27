@@ -6,8 +6,9 @@ pub const TOP: f32 = 158.;
 pub const STEP: f32 = 50.;
 
 // Advanced copies can include the tier range directly after the actual roll.
-fn roll_text(line: &str) -> String {
+fn roll_text(line: &str) -> (String, String) {
     let mut result = String::new();
+    let mut ranges = Vec::new();
     let mut rest = line;
     while let Some((before, after)) = rest.split_once('(') {
         result.push_str(before);
@@ -18,6 +19,7 @@ fn roll_text(line: &str) -> String {
                 .iter()
                 .all(|v| v.parse::<f64>().is_ok_and(|n| n.is_finite()))
         {
+            ranges.push(range);
             rest = tail;
         } else {
             result.push('(');
@@ -25,13 +27,16 @@ fn roll_text(line: &str) -> String {
         }
     }
     result.push_str(rest);
-    result.split_whitespace().collect::<Vec<_>>().join(" ")
+    (
+        result.split_whitespace().collect::<Vec<_>>().join(" "),
+        ranges.join(" / "),
+    )
 }
 
 // English templates from Exiled Exchange 2 (EE2-LICENSE.txt).
-// First flag selects local weapon/armour (lowercase) or non-local (uppercase).
+// First flag selects local weapon/armour/sceptre (lowercase) or non-local (uppercase).
 // Remaining flags identify supported trade namespaces, h denotes enchant.
-fn mapped(line: &str, source: &'static str, kind: &str) -> Option<Filter> {
+fn mapped(line: &str, source: &'static str, kind: &str, class: &str) -> Option<Filter> {
     if line.len() > 160 || line.contains('#') {
         return None;
     }
@@ -73,6 +78,8 @@ fn mapped(line: &str, source: &'static str, kind: &str) -> Option<Filter> {
             b'W' => kind != "UniqueWeapons",
             b'a' => kind == "UniqueArmours",
             b'A' => kind != "UniqueArmours",
+            b's' => class == "Sceptres",
+            b'S' => class != "Sceptres",
             _ => true,
         };
         (local && flags[1..].contains(flag)).then_some(id)
@@ -101,7 +108,7 @@ fn mapped(line: &str, source: &'static str, kind: &str) -> Option<Filter> {
     };
     Some(Filter::new(label, line, Field::Stat(source, id), roll))
 }
-fn badge(info: crate::item::ModInfo) -> &'static str {
+fn badge(info: crate::item::ModInfo, unique: bool) -> &'static str {
     match (info.source, info.generation) {
         (Some("fractured"), Some("PREFIX")) => return "FRACTURED PREFIX",
         (Some("fractured"), Some("SUFFIX")) => return "FRACTURED SUFFIX",
@@ -118,7 +125,11 @@ fn badge(info: crate::item::ModInfo) -> &'static str {
         Some("fractured") => "FRACTURED",
         Some("desecrated") => "DESECRATED",
         Some("crafted") => "CRAFTED",
-        _ => info.generation.unwrap_or("EXPLICIT"),
+        _ => info.generation.unwrap_or(if unique {
+            "UNIQUE EXPLICIT"
+        } else {
+            "EXPLICIT"
+        }),
     }
 }
 impl Search {
@@ -203,8 +214,8 @@ impl Search {
             .chain(item.augments.iter().map(|&line| (line, "rune")));
         for (original, default) in lines {
             let mut info = item.header(original).unwrap_or_default();
-            let normalized = roll_text(original);
-            let line = normalized.as_str();
+            let (normalized, range) = roll_text(original);
+            let line = crate::item::modifier_text(&normalized);
             let (line, source) = [
                 (" (rune)", "rune"),
                 (" (added rune)", "rune"),
@@ -218,16 +229,18 @@ impl Search {
             .into_iter()
             .find_map(|(suffix, source)| line.strip_suffix(suffix).map(|s| (s, source)))
             .unwrap_or((line, info.source.unwrap_or(default)));
+            let line = crate::item::modifier_text(line);
             info.source = Some(source);
             let short = if source == "explicit" {
                 super::affix(line, kind == "UniqueWeapons")
             } else {
                 None
             };
-            if let Some(mut f) = short.or_else(|| mapped(line, source, kind))
+            if let Some(mut f) = short.or_else(|| mapped(line, source, kind, item.class))
                 && !self.filters.iter().any(|a| a.field == f.field)
             {
                 f.info = info;
+                f.range = range;
                 self.filters.push(f)
             } else {
                 self.view_only.push((original.to_owned(), info));
@@ -278,6 +291,7 @@ pub struct Editor {
     pub warning: String,
 }
 pub struct Row<'a> {
+    pub range: &'a str,
     pub source: &'static str,
     pub tier: Option<u8>,
     pub selectable: bool,
@@ -312,11 +326,12 @@ impl Editor {
             .filters
             .iter()
             .map(|f| Row {
+                range: &f.range,
                 source: match f.field {
                     Field::Equipment(_) => "PROPERTY",
                     Field::Pseudo(_) => "PSEUDO",
                     Field::Skill(_) => "GRANTED SKILL",
-                    Field::Stat(_, _) => badge(f.info),
+                    Field::Stat(_, _) => badge(f.info, self.search.unique.is_some()),
                 },
                 tier: f.info.tier,
                 selectable: true,
@@ -330,7 +345,8 @@ impl Editor {
                 on: f.selected,
             })
             .chain(self.search.view_only.iter().map(|(name, info)| Row {
-                source: badge(*info),
+                range: "",
+                source: badge(*info, self.search.unique.is_some()),
                 tier: info.tier,
                 selectable: false,
                 name,
@@ -422,6 +438,65 @@ pub(crate) fn sample() -> Editor {
     Editor::new(&Search::new(&item, "UniqueWeapons").unwrap(), true)
 }
 #[cfg(test)]
+pub(crate) fn sceptre_sample() -> Editor {
+    let text = "Item Class: Sceptres
+Rarity: Unique
+Sylvan's Effigy
+Stoic Sceptre
+--------
+Sockets: S S
+--------
+Item Level: 84
+--------
+Grants Skill: Level 19 Azmerian Wolf
+--------
+Allies in your Presence deal 40% increased Damage (rune)
+Companions in your Presence Gain 20% of Damage as Extra Damage of a random Element (rune)
+--------
+Allies in your Presence Regenerate 78.4 Life per second
++6 to all Attributes
+Companions deal 63% increased damage to your Marked targets
+51(50-75)% increased Spirit
+You can have any number of Companions of different types — Unscalable Value
+--------
+Corrupted";
+    Editor::new(
+        &Search::new(&crate::item::parse(text).unwrap(), "UniqueWeapons").unwrap(),
+        true,
+    )
+}
+#[cfg(test)]
+pub(crate) fn trenchtimbre_sample() -> Editor {
+    let text = "Item Class: One Hand Maces
+Rarity: Unique
+Trenchtimbre
+Runeforged Spiked Club
+--------
+Quality: +20% (augmented)
+Physical Damage: 90-175
+Attacks per Second: 1.60
+--------
+Sockets: S S
+--------
+Item Level: 79
+--------
+Minions Gain 20% of their Physical Damage as Extra Lightning Damage (rune)
+--------
+25% increased Melee Strike Range with this weapon (implicit)
+--------
++2 to Level of all Minion Skills
+27% increased Attack Speed
+Adds 15 to 25 Physical Damage
+--------
+Increases and Reductions to Minion Attack Speed also affect you — Unscalable Value
+--------
+Corrupted";
+    Editor::new(
+        &Search::new(&crate::item::parse(text).unwrap(), "UniqueWeapons").unwrap(),
+        true,
+    )
+}
+#[cfg(test)]
 pub(crate) fn advanced_sample() -> Editor {
     let text = r#"Item Class: Helmets
 Rarity: Rare
@@ -448,6 +523,95 @@ Item Level: 80
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sceptre_spirit_and_companion_effect() {
+        let mut e = sceptre_sample();
+        assert_eq!(e.search.filter_count(), 9);
+        assert!(e.rows().any(|r| r.name == "51% increased Spirit"
+            && r.range == "50-75"
+            && r.value == "51"
+            && r.tier.is_none()));
+        for f in &mut e.search.filters {
+            f.selected = true;
+        }
+        let q = e.search.query(false);
+        let stats = q["query"]["stats"][0]["filters"].as_array().unwrap();
+        assert!(
+            stats
+                .iter()
+                .any(|r| r["id"] == "explicit.stat_3984865854" && r["value"]["min"] == 40)
+        );
+        assert!(
+            stats
+                .iter()
+                .any(|r| r["id"] == "explicit.stat_603573028" && r.get("value").is_none())
+        );
+        assert!(matches!(
+            mapped(
+                "51% increased Spirit",
+                "explicit",
+                "UniqueArmours",
+                "Body Armours"
+            )
+            .unwrap()
+            .field,
+            Field::Stat("explicit", 1416406066)
+        ));
+    }
+    #[test]
+    fn unique_body_armour_defences_and_augments() {
+        let text = "Item Class: Body Armours
+Rarity: Unique
+Forgotten Warden
+Primal Markings
+--------
+Energy Shield: 253 (augmented)
+Evasion Rating: 827 (augmented)
+--------
+Sockets: S S S
+--------
+Item Level: 81
+--------
+5% of Damage taken bypasses Energy Shield (rune)
+10% increased Deflection Rating (rune)
+--------
+157% increased Evasion and Energy Shield
++28 to Dexterity
+Companions have 38% increased maximum Life
+14% of Damage from Deflected Hits is taken from Damageable Companion's Life before you
+--------
+Corrupted";
+        let s = crate::market::Lookup::from_item(&crate::item::parse(text).unwrap())
+            .trade
+            .unwrap();
+        assert_eq!(s.filter_count(), 9);
+        let e = Editor::new(&s, true);
+        assert_eq!(
+            e.rows().filter(|r| r.source == "UNIQUE EXPLICIT").count(),
+            4
+        );
+        assert_eq!(e.rows().filter(|r| r.source == "AUGMENT").count(), 2);
+    }
+    #[test]
+    fn fixed_unique_effect_uses_presence_without_a_minimum() {
+        let mut e = trenchtimbre_sample();
+        assert_eq!(e.search.filter_count(), 8);
+        assert_eq!(e.total_rows(), 8);
+        let i = e
+            .rows()
+            .position(|r| {
+                r.name.ends_with("also affect you")
+                    && r.source == "UNIQUE EXPLICIT"
+                    && r.tier.is_none()
+                    && r.min.is_none()
+            })
+            .unwrap();
+        e.click(40., TOP + i as f32 * STEP + 10., false);
+        assert_eq!(
+            e.search.query(false)["query"]["stats"][0]["filters"],
+            serde_json::json!([{"id":"explicit.stat_2293111154"}])
+        );
+    }
     #[test]
     fn unique_modifiers_follow_separate_weapon_and_rune_sections() {
         let text = "Item Class: One Hand Maces
