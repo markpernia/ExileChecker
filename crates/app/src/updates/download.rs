@@ -461,12 +461,16 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "reads the public 14.8 checksums and ZIP into memory without installing"]
+    #[ignore = "reads the signed 1.2.0 release into memory without installing"]
     fn github_checksum_redirect() {
-        let stem = "ExileChecker-1.2.0-dev.14.8";
-        let base = format!("{ROOT}/v1.2.0-dev.14.8/{stem}");
+        let version = "1.2.0";
+        let stem = format!("ExileChecker-{version}");
+        let base = format!("{ROOT}/v{version}/{stem}");
         let agent = crate::market::agent();
         let sums = small(get(&agent, &format!("{base}.sha256")).unwrap(), 1024).unwrap();
+        let signature = small(get(&agent, &format!("{base}.sha256.sig")).unwrap(), 64).unwrap();
+        let zip = format!("{stem}-windows-x64.zip");
+        let expected = authenticate(KEY, &sums, &signature, &zip).unwrap();
         let archive = small(
             get(&agent, &format!("{base}-windows-x64.zip")).unwrap(),
             MAX_BYTES,
@@ -478,8 +482,7 @@ mod tests {
             .map(|b| format!("{b:02x}"))
             .collect::<String>();
         assert!(archive.starts_with(b"PK\x03\x04"));
-        assert!(sums.ends_with(format!("{hash}  {stem}-windows-x64.zip\n").as_bytes()));
-        // A matching checksum on an unsigned legacy asset is insufficient for installation.
-        assert!(authenticate(KEY, &sums, &[], &format!("{stem}-windows-x64.zip")).is_err());
+        assert_eq!(hash, expected);
+        assert!(authenticate(KEY, &sums, &[], &zip).is_err());
     }
 }

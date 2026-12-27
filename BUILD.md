@@ -42,7 +42,7 @@ before the first signed release. Missing or mismatched keys stop publication.
 1. Update the version in `crates/app/Cargo.toml`, refresh `Cargo.lock` with
    `cargo check` and update the version and verification details in `REVIEW.md`.
    Write player-facing notes in `release-notes/v<version>.md`, for example
-   [v1.2.0-dev.14.8](release-notes/v1.2.0-dev.14.8.md).
+   [v1.2.0](release-notes/v1.2.0.md).
    Check artwork permissions and the distribution notes before publishing.
 2. Push the reviewed changes to `main`. Wait for **Windows checks** to pass.
 3. In GitHub, choose **Actions → Release ExileChecker → Run workflow** on
@@ -57,7 +57,7 @@ After publication, the workflow downloads and compares all three assets before u
 button in `README.md` on `main`. This includes prereleases. Keep the button's
 alt text intact so the workflow can locate it.
 It uses the repository's built-in token. Versions containing a prerelease
-suffix such as `-dev.14.7` become prereleases. Stable releases become Latest.
+suffix such as `-dev.15.6` become prereleases. Stable releases become Latest.
 Pushing a notes correction to `main` updates the current version's published
 description only. Existing downloads and tags stay unchanged.
 For a failed tag build, retry the
@@ -165,7 +165,7 @@ The disposable folders under `target/update-test-*` can be removed after testing
 For the optional network checks run
 `cargo test --locked -- --ignored github_metadata_only github_checksum_redirect`
 from a configured build shell. These read public release metadata and check the
-legacy ZIP against its checksum in memory. They never install that release.
+signed v1.2.0 ZIP against its authenticated checksum in memory. They never install that release.
 
 ## Rune catalog and testing
 

@@ -1,6 +1,6 @@
-# ExileChecker 1.2.0-dev.15.6 · Personal preview
+# ExileChecker 1.2.0 · Stable release
 
-This Windows x64 package includes Rune Assistant, Item Inspector and optional Live asks. The executable has no Windows Authenticode signature. This preview is intended for personal use. See [README.md](README.md) for controls, privacy settings and removal instructions.
+This Windows x64 package includes Rune Assistant, Item Inspector and optional Live asks. The executable has no Windows Authenticode signature. This release is intended for personal use. See [README.md](README.md) for controls, privacy settings and removal instructions.
 
 ## What changed
 
@@ -13,7 +13,7 @@ This Windows x64 package includes Rune Assistant, Item Inspector and optional Li
 - Item Inspector can compare individual seller asks and open filtered searches. Instant buyout is selected by default.
 - Advanced item copies can show prefix, suffix, tier and roll range details. Optional pseudo filters combine supported life, mana and resistance rolls.
 - Unique effects have a separate label. Fixed effects such as the minion attack speed modifier on Trenchtimbre can be matched without entering a number.
-- Spirit increases on sceptres use their own trade filter. The preview includes 188 local item icons.
+- Spirit increases on sceptres use their own trade filter. The release includes 188 local item icons.
 
 ## Verification scope
 
@@ -25,4 +25,4 @@ The ZIP includes the executable, player guide, this note, third-party notices, d
 
 Online estimates use poe.ninja. Live asks sends equipment search criteria to an undocumented PoE Trade service. Neither service is required for offline rune recommendations. Trade availability and rate limits may change. Approval from Grinding Gear Games has not been established. Review the [developer policy](https://www.pathofexile.com/developer/docs) before enabling online features.
 
-Keep this build private. Before distributing any build, review artwork permissions, third-party notices, [poe.ninja contact guidance](https://poe.ninja/docs/api), dependency advisories and the current game rules. No fresh dependency advisory audit or independent security review is claimed for this preview.
+Before redistributing any build, review artwork permissions, third-party notices, [poe.ninja contact guidance](https://poe.ninja/docs/api), dependency advisories and the current game rules. The automated dependency audit does not replace an independent security review.

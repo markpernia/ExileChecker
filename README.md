@@ -1,12 +1,12 @@
 # ExileChecker
 
-[![Download latest Windows x64 ZIP](https://img.shields.io/badge/Download-Windows%20x64%20ZIP-237a46?style=for-the-badge)](https://github.com/markpernia/ExileChecker/releases/download/v1.2.0-dev.15.6/ExileChecker-1.2.0-dev.15.6-windows-x64.zip)
+[![Download latest Windows x64 ZIP](https://img.shields.io/badge/Download-Windows%20x64%20ZIP-237a46?style=for-the-badge)](https://github.com/markpernia/ExileChecker/releases/download/v1.2.0/ExileChecker-1.2.0-windows-x64.zip)
 
-[Release notes and SHA-256 checksums](https://github.com/markpernia/ExileChecker/releases) · Includes preview builds
+[Release notes and SHA-256 checksums](https://github.com/markpernia/ExileChecker/releases)
 
 ExileChecker adds two overlays to Path of Exile 2. **Rune Assistant** compares Runeshape rewards beside each row. **Item Inspector** checks a copied item and helps you find comparable listings without leaving the game.
 
-**Windows x64 · Personal preview · English item text**
+**Windows x64 · Stable release · English item text**
 
 ## In-game preview
 
@@ -129,7 +129,7 @@ Right-click the tray diamond to pause **Rune Assistant** or **Item Inspector** i
 
 ## Check for updates
 
-Right-click the tray diamond and open **Updates**. Choose **Check now**, then reopen the menu to see the result. **Stable** checks for stable releases only. **Preview** includes both stable releases and prereleases. Preview builds start on Preview.
+Right-click the tray diamond and open **Updates**. Choose **Check now**, then reopen the menu to see the result. **Stable** checks for stable releases only. **Preview** includes both stable releases and prereleases. Stable builds default to Stable. Preview builds default to Preview.
 
 Click an update notification or choose **Updates → View release notes** to compare versions and read what's changed. Notifications wait until Path of Exile 2 is minimized or closed. Windows notification settings can also silence them.
 
@@ -153,7 +153,7 @@ Item Inspector reads a fresh copy while the game is focused. It rejects copies o
 
 Online estimates contact poe.ninja. **Live asks** sends your league, item base or category, rarity, corruption state, unique name when applicable and selected filters to PoE Trade. Browser searches include those details in the link and may appear in browser history. ExileChecker does not ask for game credentials or use account cookies. Sign in only on the official site if prompted.
 
-This unsigned personal preview is independent of Grinding Gear Games. Live asks uses an undocumented trade service. GGG approval has not been established. Review the [third-party tool rules](https://www.pathofexile.com/developer/docs#thirdparty) before use. Confirm valuable rewards in the game.
+ExileChecker is independent of Grinding Gear Games. The updater verifies signed downloads. Windows may still show an unknown publisher warning. Live asks uses an undocumented trade service. GGG approval has not been established. Review the [third-party tool rules](https://www.pathofexile.com/developer/docs#thirdparty) before use. Confirm valuable rewards in the game.
 
 To uninstall, disable launch at sign-in, choose **Exit** from the tray and delete the extracted folder. To remove preferences, saved prices and optional diagnostics too, delete `%LOCALAPPDATA%\ExileChecker`.
 
