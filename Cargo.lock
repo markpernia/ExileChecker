@@ -71,7 +71,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "exilechecker"
-version = "1.2.0-dev.14.7"
+version = "1.2.0-dev.14.8"
 dependencies = [
  "serde",
  "serde_json",

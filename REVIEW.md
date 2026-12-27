@@ -1,12 +1,12 @@
-# ExileChecker 1.2.0-dev.14.7 · Personal preview
+# ExileChecker 1.2.0-dev.14.8 · Personal preview
 
 This Windows x64 package includes Rune Assistant, Item Inspector and optional Live asks. It is unsigned and intended for personal use. See [README.md](README.md) for controls, privacy settings and removal instructions.
 
 ## What changed
 
+- GitHub now builds the Windows ZIP, checks it for local paths and verifies its SHA-256 checksums before publishing.
 - The app is now ExileChecker. See the player guide for instructions on moving your preferences.
 - Drag the Item Inspector title bar to reposition the card and filter editor. Reset the position in Overlay settings.
-
 - Item Inspector can compare individual seller asks and open filtered searches. Instant buyout is selected by default.
 - Advanced item copies can show prefix, suffix, tier and roll range details. Optional pseudo filters combine supported life, mana and resistance rolls.
 - Unique effects have a separate label. Fixed effects such as the minion attack speed modifier on Trenchtimbre can be matched without entering a number.

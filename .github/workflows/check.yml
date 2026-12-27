@@ -31,24 +31,20 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo fmt --check
-      - name: Locate Windows SDK resource compiler
+      - name: Install the same Windows toolchain used for local packages
         run: |
-          $rc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\rc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-          if (!$rc) { throw 'Windows SDK required' }
-          $rc.DirectoryName >> $env:GITHUB_PATH
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
-      - name: Build with anonymous native source paths
-        run: |
-          # Rust's --remap-path-prefix does not cover __FILE__ in native dependencies.
-          $env:CC_x86_64_pc_windows_msvc = (Get-Command clang-cl.exe -ErrorAction Stop).Source
-          $env:CFLAGS_x86_64_pc_windows_msvc = (@($env:USERPROFILE, $PWD.Path) | ForEach-Object {
-            "/clang:-ffile-prefix-map=$_=/build"
-            "/clang:-ffile-prefix-map=$($_.Replace('\','/'))=/build"
-          }) -join ' '
-          ./scripts/build-release.ps1
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component clippy
+          if ($LASTEXITCODE) { throw 'Rust toolchain installation failed' }
+          $archive = "$env:RUNNER_TEMP/llvm-mingw.zip"
+          Invoke-WebRequest 'https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797') {
+            throw 'Unexpected LLVM-MinGW archive digest'
+          }
+          7z x $archive -otarget -y -bso0
+      - name: Lint, test and build Windows x64
+        run: ./scripts/build-local.ps1 -Test -NoInstall
       - id: package
-        run: ./scripts/package.ps1
+        run: ./scripts/package.ps1 -Platform x86_64-pc-windows-gnu
       - uses: actions/upload-artifact@v4
         if: inputs.release
         with:
