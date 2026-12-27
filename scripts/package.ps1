@@ -8,6 +8,10 @@ try {
     if (!$version -or !(Get-Content -LiteralPath 'REVIEW.md' -First 1).StartsWith("# ExileChecker $version ")) {
         throw 'Update REVIEW.md to match the ExileChecker package version'
     }
+    $notes = "release-notes/v$version.md"
+    if (!(Test-Path -LiteralPath $notes -PathType Leaf) -or [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $notes -Raw))) {
+        throw "Write release notes in $notes before packaging"
+    }
     $exe = Get-Item -LiteralPath 'target/release/ExileChecker.exe'
     if ($exe.VersionInfo.ProductVersion -ne $version) {throw 'Version resource mismatch'}
     if ($exe.Length -ge 15MB) {throw 'Release exceeds the size target'}
@@ -19,6 +23,7 @@ try {
         "$($_.name) $($_.version)    $($_.license)    https://crates.io/crates/$($_.name)/$($_.version)"
     } | Set-Content -Encoding utf8 -LiteralPath "$dir/DEPENDENCIES.txt"
     Copy-Item -LiteralPath $exe.FullName,'README.md','REFERENCE-LICENSE.txt','EE2-LICENSE.txt','REVIEW.md' -Destination $dir
+    Copy-Item -LiteralPath $notes -Destination "$dir/RELEASE_NOTES.md"
     New-Item -ItemType Directory -Path "$dir/icons" | Out-Null
     Copy-Item -LiteralPath 'icons/item-names.txt' -Destination "$dir/icons"
     $stem = "ExileChecker-$version"

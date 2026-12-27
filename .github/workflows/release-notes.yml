@@ -1,0 +1,36 @@
+name: Update published release notes
+on:
+  push:
+    branches: [main]
+    paths: ['release-notes/*.md']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: exilechecker-notes
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Update only the current version's description if published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("crates/app/Cargo.toml", "rb"))["package"]["version"])')
+          tag="v$version"
+          notes="release-notes/$tag.md"
+          grep -q '[^[:space:]]' "$notes" || { echo "::error::Missing notes for $tag"; exit 1; }
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | [.tag_name, .id] | @tsv')
+          id=$(awk -F '\t' -v tag="$tag" '$1 == tag {print $2}' <<< "$releases")
+          if [[ -z "$id" ]]; then
+            echo "$tag has no published release yet. Notes will be included at publication."
+            exit 0
+          fi
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F "body=@$notes" --jq .html_url >> "$GITHUB_STEP_SUMMARY"

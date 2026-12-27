@@ -37,7 +37,9 @@ Windows CI workflow performs this check on pushes and pull requests.
 ## Publishing a Windows release
 
 1. Update the version in `crates/app/Cargo.toml`, refresh `Cargo.lock` with
-   `cargo check` and update the version and release notes in `REVIEW.md`.
+   `cargo check` and update the version and verification details in `REVIEW.md`.
+   Write player-facing notes in `release-notes/v<version>.md`, for example
+   [v1.2.0-dev.14.8](release-notes/v1.2.0-dev.14.8.md).
    Check artwork permissions and the distribution notes before publishing.
 2. Push the reviewed changes to `main`. Wait for **Windows checks** to pass.
 3. In GitHub, choose **Actions → Release ExileChecker → Run workflow** on
@@ -45,10 +47,13 @@ Windows CI workflow performs this check on pushes and pull requests.
    Use one method per version. A regular branch push never publishes a release.
 
 The workflow builds the selected commit, checks dependencies, verifies the
-Windows package and publishes the ZIP and SHA-256 file with generated notes.
+Windows package and publishes the ZIP and SHA-256 file. GitHub displays the
+same notes included in the ZIP as `RELEASE_NOTES.md`.
 It uses the repository's built-in token. Versions containing a prerelease
 suffix such as `-dev.14.7` become prereleases. Stable releases become Latest.
-Existing releases are never overwritten. For a failed tag build, retry the
+Pushing a notes correction to `main` updates the current version's published
+description only. Existing downloads and tags stay unchanged.
+For a failed tag build, retry the
 original workflow run. If a fix requires a new commit, use a new version.
 
 
