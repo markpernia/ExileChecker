@@ -10,11 +10,15 @@ ExileChecker adds two overlays to Path of Exile 2. **Rune Assistant** compares R
 
 ## In-game preview
 
-| Compare seller prices | Choose modifiers and minimum rolls |
-| :---: | :---: |
-| [![ExileChecker showing ten instant buyout listings for Horror Glance over Path of Exile 2](docs/previews/seller-prices.png)](docs/previews/seller-prices.png) | [![In-game filter editor for Horror Glance with minion skill levels, life and evasion selected](docs/previews/modifier-filters.png)](docs/previews/modifier-filters.png) |
+**Rune Assistant** ranks the rewards beside each row. Here, two Gemcutter’s Prisms are the highest-value choice at 7.27 Exalted.
 
-Both screenshots show **Horror Glance** in Path of Exile 2. Click either image to enlarge it. With **Item Inspector** and **Live asks** enabled, hover over your equipment and press **Ctrl + Alt + C** to inspect it. Press **Ctrl + Space** to adjust the filters.
+[![Six Runeshape combinations with stack prices and the top reward marked BEST](docs/previews/rune-assistant.png)](docs/previews/rune-assistant.png)
+
+**Item Inspector** shows seller prices while your inventory stays open. Click either screenshot to see the full-size view.
+
+| Compare instant buyout prices | Choose modifiers and minimum rolls |
+| :---: | :---: |
+| [![Ten listings for a rare helmet with three filters active](docs/previews/seller-prices.png)](docs/previews/seller-prices.png) | [![The same helmet with the modifier editor open over the game](docs/previews/modifier-filters.png)](docs/previews/modifier-filters.png) |
 
 ## Get started
 

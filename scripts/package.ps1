@@ -22,10 +22,12 @@ try {
     $components | ForEach-Object {
         "$($_.name) $($_.version)    $($_.license)    https://crates.io/crates/$($_.name)/$($_.version)"
     } | Set-Content -Encoding utf8 -LiteralPath "$dir/DEPENDENCIES.txt"
-    Copy-Item -LiteralPath $exe.FullName,'README.md','REFERENCE-LICENSE.txt','EE2-LICENSE.txt','REVIEW.md' -Destination $dir
+    Copy-Item -LiteralPath $exe.FullName,'REFERENCE-LICENSE.txt','EE2-LICENSE.txt','REVIEW.md' -Destination $dir
     Copy-Item -LiteralPath $notes -Destination "$dir/RELEASE_NOTES.md"
-    New-Item -ItemType Directory -Path "$dir/docs/previews" -Force | Out-Null
-    Copy-Item -LiteralPath 'docs/previews/seller-prices.png','docs/previews/modifier-filters.png' -Destination "$dir/docs/previews"
+    # Keep full-resolution gameplay screenshots on GitHub, outside the portable ZIP.
+    $guide = Get-Content -LiteralPath 'README.md' -Raw -Encoding utf8
+    $guide.Replace('(docs/previews/', '(https://raw.githubusercontent.com/markpernia/ExileChecker/main/docs/previews/') |
+        Set-Content -LiteralPath "$dir/README.md" -Encoding utf8 -NoNewline
     New-Item -ItemType Directory -Path "$dir/icons" | Out-Null
     Copy-Item -LiteralPath 'icons/item-names.txt' -Destination "$dir/icons"
     $stem = "ExileChecker-$version"
