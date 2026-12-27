@@ -1,4 +1,4 @@
-"""Import a local poe2_item_icons export into RuneRunner's PNG directory."""
+"""Import a local poe2_item_icons export into ExileChecker's PNG directory."""
 from collections import defaultdict
 from pathlib import Path
 from io import BytesIO

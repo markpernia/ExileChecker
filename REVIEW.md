@@ -1,8 +1,11 @@
-# RuneRunner 1.2.0-dev.14.6 · Personal preview
+# ExileChecker 1.2.0-dev.14.7 · Personal preview
 
 This Windows x64 package includes Rune Assistant, Item Inspector and optional Live asks. It is unsigned and intended for personal use. See [README.md](README.md) for controls, privacy settings and removal instructions.
 
 ## What changed
+
+- The app is now ExileChecker. See the player guide for instructions on moving your preferences.
+- Drag the Item Inspector title bar to reposition the card and filter editor. Reset the position in Overlay settings.
 
 - Item Inspector can compare individual seller asks and open filtered searches. Instant buyout is selected by default.
 - Advanced item copies can show prefix, suffix, tier and roll range details. Optional pseudo filters combine supported life, mana and resistance rolls.
@@ -11,7 +14,7 @@ This Windows x64 package includes Rune Assistant, Item Inspector and optional Li
 
 ## Verification scope
 
-The Windows x64 build passed formatting, Clippy, 87 standard tests and checks for common local build paths. Nineteen additional tests were excluded from the standard run. Tray startup, duplicate launch and graceful shutdown passed separately. Offscreen render checks used sample items. The tests do not establish coverage for all items, languages or game versions.
+The Windows x64 build passed formatting, Clippy, 88 standard tests and checks for common local build paths. Twenty additional tests were excluded from the standard run. The tests do not establish coverage for all items, languages or game versions.
 
 The ZIP includes the executable, player guide, this note, third-party notices, dependency inventory and the icon set. Keep the icons folder beside the executable. Settings, caches, test screenshots and account details are excluded. Compare the ZIP and extracted executable against the separate SHA-256 file. A checksum can detect a changed file when the reference is trusted. It does not authenticate the publisher.
 

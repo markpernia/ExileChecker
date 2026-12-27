@@ -494,7 +494,7 @@ fn desktop_integration() {
         let fixture = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
             w!("BUTTON"),
-            w!("RuneRunner capture test"),
+            w!("ExileChecker capture test"),
             WS_POPUP | WS_VISIBLE,
             0,
             0,

@@ -382,7 +382,7 @@ fn parse(body: &[u8], kind: &str) -> Result<Entry> {
 pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .user_agent(concat!(
-            "RuneRunner/",
+            "ExileChecker/",
             env!("CARGO_PKG_VERSION"),
             " (private single-user PoE2 price checker)"
         ))

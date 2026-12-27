@@ -70,6 +70,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
+name = "exilechecker"
+version = "1.2.0-dev.14.7"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ureq",
+ "windows",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -201,17 +212,6 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "runerunner"
-version = "1.2.0-dev.14.7"
-dependencies = [
- "serde",
- "serde_json",
- "ureq",
- "windows",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

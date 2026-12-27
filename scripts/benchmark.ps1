@@ -4,7 +4,7 @@ Push-Location "$PSScriptRoot\.."
 try {
     $build = cargo test --release --no-run --locked --message-format json | ConvertFrom-Json
     if ($LASTEXITCODE) {throw 'Release tests failed to build'}
-    $test = ($build | Where-Object { $_.executable -and $_.profile.test -and $_.target.name -eq 'RuneRunner' }).executable
+    $test = ($build | Where-Object { $_.executable -and $_.profile.test -and $_.target.name -eq 'ExileChecker' }).executable
     if (!$test) {throw 'Release test runner missing'}
     for ($i=1; $i -le $Samples; $i++) {
         $out = "$PWD\target\bench-$i.log"

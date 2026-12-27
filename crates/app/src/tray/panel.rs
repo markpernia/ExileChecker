@@ -15,7 +15,7 @@ pub(super) const INSPECT_LABEL: &str = "Item Inspector · read copied item on Ct
 const SHOW: usize = BASE + 1;
 const MINIMIZE: usize = BASE + 2;
 const RUN: windows_sys::core::PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const VALUE: windows_sys::core::PCWSTR = w!("RuneRunner");
+const VALUE: windows_sys::core::PCWSTR = w!("ExileChecker");
 
 fn startup() -> bool {
     unsafe {
@@ -235,7 +235,7 @@ impl Panel {
                     hInstance: GetModuleHandleW(null()),
                     hCursor: LoadCursorW(null_mut(), IDC_ARROW),
                     hbrBackground: (COLOR_WINDOW + 1) as HBRUSH,
-                    lpszClassName: w!("RuneRunner.Settings"),
+                    lpszClassName: w!("ExileChecker.Settings"),
                     ..Default::default()
                 };
                 if RegisterClassW(&cls) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
@@ -244,7 +244,7 @@ impl Panel {
                 self.hwnd = CreateWindowExW(
                     WS_EX_CONTROLPARENT,
                     cls.lpszClassName,
-                    w!("RuneRunner  ·  Settings"),
+                    w!("ExileChecker  ·  Settings"),
                     WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                     CW_USEDEFAULT,
                     CW_USEDEFAULT,
@@ -422,7 +422,7 @@ impl Panel {
                     }
                 ),
                 format!(
-                    "RuneRunner {}\nCredits and licenses",
+                    "ExileChecker {}\nCredits and licenses",
                     env!("CARGO_PKG_VERSION")
                 ),
             ];

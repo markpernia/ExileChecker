@@ -1,4 +1,4 @@
-# Building and testing RuneRunner
+# Building and testing ExileChecker
 
 Use a Windows developer shell with Rust stable MSVC, Visual Studio C++
 Build Tools and the Windows SDK resource compiler (rc.exe on PATH).
@@ -22,7 +22,7 @@ the separate stable-x86_64-pc-windows-gnu host toolchain and Clippy:
 
 ```powershell
 ./scripts/build-local.ps1 -Test
-./scripts/smoke.ps1 -Exe "$PWD\RuneRunner.exe"
+./scripts/smoke.ps1 -Exe "$PWD\ExileChecker.exe"
 ./scripts/package.ps1 -Platform x86_64-pc-windows-gnu
 ```
 

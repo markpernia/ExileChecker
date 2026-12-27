@@ -1,17 +1,19 @@
-# RuneRunner
+# ExileChecker
 
-RuneRunner adds two overlays to Path of Exile 2. **Rune Assistant** compares Runeshape rewards beside each row. **Item Inspector** checks a copied item and helps you find comparable listings without leaving the game.
+ExileChecker adds two overlays to Path of Exile 2. **Rune Assistant** compares Runeshape rewards beside each row. **Item Inspector** checks a copied item and helps you find comparable listings without leaving the game.
 
 **Windows x64 · Personal preview · English item text**
 
 ## Get started
 
-1. Extract the entire ZIP into a folder you own. Keep the `icons` folder next to `RuneRunner.exe`.
-2. Run `RuneRunner.exe` as a normal user. Right-click the diamond in the Windows system tray for settings. Check the hidden icons if you don't see it.
+1. Extract the entire ZIP into a folder you own. Keep the `icons` folder next to `ExileChecker.exe`.
+2. Run `ExileChecker.exe` as a normal user. Right-click the diamond in the Windows system tray for settings. Check the hidden icons if you don't see it.
 3. Start Path of Exile 2 in windowed or borderless mode. Keep the game focused when using shortcuts.
 4. For prices, choose **Market prices → Online · poe.ninja** and select your character's league. Pricing, Item Inspector and Live asks start off.
 
-If you're upgrading, exit the old instance from the tray first. Extract the new ZIP into a fresh folder. Your settings and saved prices carry over. If you use launch at sign-in, disable it before moving the app and enable it again from the new folder.
+If you're upgrading, disable launch at sign-in and exit the old app from the tray first. Extract the ZIP into a fresh folder and enable launch at sign-in again if you use it.
+
+**Switching from RuneRunner?** ExileChecker starts with fresh settings. To keep your shortcuts, overlay position and pricing preferences, copy `settings.toml`, `display.json` and `market.json` if present from `%LOCALAPPDATA%\RuneRunner` to `%LOCALAPPDATA%\ExileChecker` while both apps are closed. Future ExileChecker upgrades keep your settings automatically.
 
 ## Controls
 
@@ -50,7 +52,7 @@ Closing the list, moving with W/A/S/D, scrolling or switching windows dismisses 
 
 ## Check an item
 
-Drag the title bar of an item card or its filter editor to move both. RuneRunner remembers the position when you release the mouse. The card stays inside the game window and shifts to fit a taller editor. Choose **Settings → Overlay → Reset Item Inspector position** to restore bottom center. Rune reward cards stay beside their rows.
+Drag the title bar of an item card or its filter editor to move both. ExileChecker remembers the position when you release the mouse. The card stays inside the game window and shifts to fit a taller editor. Choose **Settings → Overlay → Reset Item Inspector position** to restore bottom center. Rune reward cards stay beside their rows.
 
 Enable **Item Inspector** from the tray. Hover an item in your inventory or stash and press **Ctrl + C**. For equipment, use **Ctrl + Alt + C** to include any available affix names, tiers and roll ranges. The card appears above the bottom HUD.
 
@@ -106,19 +108,19 @@ Right-click the tray diamond to pause **Rune Assistant** or **Item Inspector** i
 | No fresh item found | Hover the item in the focused game and copy it again. Make sure Item Inspector is enabled. |
 | Missing tiers | Try **Ctrl + Alt + C**. Unique effects, equipment properties and combined totals may have no tier. |
 | Prices are missing or differ from another search | Check league, listing mode, corruption, base, sockets and selected minimums. A first lookup can take a few seconds. |
-| Missing icons | Extract the whole ZIP again and restart RuneRunner. |
+| Missing icons | Extract the whole ZIP again and restart ExileChecker. |
 | A second launch does nothing | Use the existing tray diamond. Only one instance runs at a time. |
 
 ## Privacy and removal
 
-Rune Assistant checks the game window when you request a scan. Clicking while cards are active or toggling the pin can also check the list. RuneRunner does not save screenshots.
+Rune Assistant checks the game window when you request a scan. Clicking while cards are active or toggling the pin can also check the list. ExileChecker does not save screenshots.
 
-Item Inspector reads a fresh copy while the game is focused. It rejects copies owned by another app. If Windows reports no owner, RuneRunner checks for English item text but cannot verify the source. It leaves the game copy on your clipboard and does not log or upload the full text.
+Item Inspector reads a fresh copy while the game is focused. It rejects copies owned by another app. If Windows reports no owner, ExileChecker checks for English item text but cannot verify the source. It leaves the game copy on your clipboard and does not log or upload the full text.
 
-Online estimates contact poe.ninja. **Live asks** sends your league, item base or category, rarity, corruption state, unique name when applicable and selected filters to PoE Trade. Browser searches include those details in the link and may appear in browser history. RuneRunner does not ask for game credentials or use account cookies. Sign in only on the official site if prompted.
+Online estimates contact poe.ninja. **Live asks** sends your league, item base or category, rarity, corruption state, unique name when applicable and selected filters to PoE Trade. Browser searches include those details in the link and may appear in browser history. ExileChecker does not ask for game credentials or use account cookies. Sign in only on the official site if prompted.
 
 This unsigned personal preview is independent of Grinding Gear Games. Live asks uses an undocumented trade service. GGG approval has not been established. Review the [third-party tool rules](https://www.pathofexile.com/developer/docs#thirdparty) before use. Confirm valuable rewards in the game.
 
-To uninstall, disable launch at sign-in, choose **Exit** from the tray and delete the extracted folder. To remove preferences, saved prices and optional diagnostics too, delete `%LOCALAPPDATA%\RuneRunner`.
+To uninstall, disable launch at sign-in, choose **Exit** from the tray and delete the extracted folder. To remove preferences, saved prices and optional diagnostics too, delete `%LOCALAPPDATA%\ExileChecker`.
 
 Recipe data and rune ratings come from [PathOfExpedition2](https://github.com/iulicafarafrica/PathOfExpedition2). English trade mappings come from [Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2). See the [recipe license](REFERENCE-LICENSE.txt) and [trade mapping license](EE2-LICENSE.txt).

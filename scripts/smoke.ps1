@@ -1,4 +1,4 @@
-param([string]$Exe = "$PSScriptRoot\..\target\release\RuneRunner.exe", [ValidateRange(1,120)][int]$Seconds=5)
+param([string]$Exe = "$PSScriptRoot\..\target\release\ExileChecker.exe", [ValidateRange(1,120)][int]$Seconds=5)
 $ErrorActionPreference = 'Stop'
 Add-Type @"
 using System;
@@ -14,11 +14,11 @@ function Get-TrayOwner([IntPtr]$Window) {
     [void][TrayCheck]::GetWindowThreadProcessId($Window,[ref]$owner)
     return $owner
 }
-if ([TrayCheck]::FindWindow('RuneRunner.Tray','RuneRunner') -ne 0) { throw 'Close RuneRunner before testing' }
+if ([TrayCheck]::FindWindow('ExileChecker.Tray','ExileChecker') -ne 0) { throw 'Close ExileChecker before testing' }
 $app = Start-Process -FilePath $Exe -WindowStyle Hidden -PassThru
 try {
     if (!$app.WaitForInputIdle(5000)) {throw 'App did not become idle'}
-    $window = [TrayCheck]::FindWindow('RuneRunner.Tray','RuneRunner')
+    $window = [TrayCheck]::FindWindow('ExileChecker.Tray','ExileChecker')
     if ((Get-TrayOwner $window) -ne $app.Id) {throw 'Tray window missing'}
     & "$PSScriptRoot\check-menu.ps1" -ProcessId $app.Id
     $duplicate = Start-Process -FilePath $Exe -WindowStyle Hidden -PassThru

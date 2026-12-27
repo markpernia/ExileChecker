@@ -14,7 +14,7 @@ public static class MenuCheck {
    public int left,top,right,bottom;
  }
  public static void Check(uint pid) {
-   IntPtr window = FindWindow("RuneRunner.Tray","RuneRunner");
+   IntPtr window = FindWindow("ExileChecker.Tray","ExileChecker");
    uint owner;
    uint thread = GetWindowThreadProcessId(window,out owner);
    if (thread == 0 || owner != pid) throw new Exception("Wrong tray owner");
@@ -36,4 +36,4 @@ public static class MenuCheck {
 }
 "@
 [MenuCheck]::Check($ProcessId)
-'Right-click opened a native popup owned by RuneRunner.'
+'Right-click opened a native popup owned by ExileChecker.'

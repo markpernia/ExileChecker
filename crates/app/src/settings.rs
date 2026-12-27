@@ -7,7 +7,7 @@ pub(crate) fn bounded_read(path: &std::path::Path, limit: usize) -> io::Result<V
     if bytes.len() > limit {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "RuneRunner settings or cache too large",
+            "ExileChecker settings or cache too large",
         ));
     }
     Ok(bytes)
@@ -62,7 +62,7 @@ impl Settings {
         let invalid = || {
             io::Error::new(
                 io::ErrorKind::InvalidData,
-                "Invalid RuneRunner settings.toml. See README for supported shortcuts.",
+                "Invalid ExileChecker settings.toml. See README for supported shortcuts.",
             )
         };
         let mut lines = raw.trim().lines();

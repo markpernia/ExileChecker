@@ -15,7 +15,7 @@ try {
         if ($LASTEXITCODE) {throw 'Tests failed'}
     }
     & "$PSScriptRoot/build-release.ps1"
-    if (!$NoInstall) { Copy-Item target/release/RuneRunner.exe ./RuneRunner.exe }
+    if (!$NoInstall) { Copy-Item target/release/ExileChecker.exe ./ExileChecker.exe }
 } finally {
     $env:RUSTUP_TOOLCHAIN, $env:RUSTFLAGS, $env:PATH, $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = $previous
     Pop-Location

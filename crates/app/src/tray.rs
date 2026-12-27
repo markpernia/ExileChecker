@@ -221,7 +221,7 @@ pub fn error(e: &io::Error) {
         MessageBoxW(
             null_mut(),
             wide(&e.to_string()).as_ptr(),
-            w!("RuneRunner"),
+            w!("ExileChecker"),
             MB_ICONERROR,
         );
     }
@@ -320,7 +320,7 @@ impl Tray {
             TASKBAR.store(taskbar, Ordering::Relaxed);
             let cls = WNDCLASSW {
                 hInstance: GetModuleHandleW(null()),
-                lpszClassName: w!("RuneRunner.Tray"),
+                lpszClassName: w!("ExileChecker.Tray"),
                 lpfnWndProc: Some(procedure),
                 ..Default::default()
             };
@@ -330,7 +330,7 @@ impl Tray {
             let hwnd = CreateWindowExW(
                 WS_EX_TOOLWINDOW,
                 cls.lpszClassName,
-                w!("RuneRunner"),
+                w!("ExileChecker"),
                 0,
                 0,
                 0,
@@ -353,7 +353,7 @@ impl Tray {
                 ..Default::default()
             });
             tray.0.hIcon = icon()?;
-            let tip = wide("RuneRunner · Game shortcuts");
+            let tip = wide("ExileChecker · Game shortcuts");
             tray.0.szTip[..tip.len()].copy_from_slice(&tip);
             tray.add()?;
             Ok(tray)
@@ -364,7 +364,7 @@ impl Tray {
         // SAFETY: The icon and hidden owner window remain valid until Drop.
         if unsafe { Shell_NotifyIconW(NIM_ADD, &self.0) } == 0 {
             return Err(io::Error::other(
-                "Windows could not add the RuneRunner tray icon.",
+                "Windows could not add the ExileChecker tray icon.",
             ));
         }
         Ok(())
@@ -384,11 +384,11 @@ impl Tray {
                 MF_UNCHECKED
             };
             let status = if settings.display.runes_disabled && !settings.display.inspect_items {
-                w!("RuneRunner  ·  Game shortcuts off")
+                w!("ExileChecker  ·  Game shortcuts off")
             } else if game::running() {
-                w!("RuneRunner  ·  PoE2 detected")
+                w!("ExileChecker  ·  PoE2 detected")
             } else {
-                w!("RuneRunner  ·  Waiting for PoE2")
+                w!("ExileChecker  ·  Waiting for PoE2")
             };
             if AppendMenuW(menu, MF_DISABLED | MF_GRAYED, 0, status) == 0
                 || AppendMenuW(menu, MF_SEPARATOR, 0, null()) == 0
@@ -446,7 +446,7 @@ impl Tray {
                     w!("Show rune names only"),
                 ) == 0
                 || AppendMenuW(menu, check, LOG, w!("Local diagnostics")) == 0
-                || AppendMenuW(menu, MF_STRING, ABOUT, w!("About RuneRunner")) == 0
+                || AppendMenuW(menu, MF_STRING, ABOUT, w!("About ExileChecker")) == 0
                 || AppendMenuW(menu, MF_SEPARATOR, 0, null()) == 0
                 || AppendMenuW(menu, MF_STRING, EXIT, w!("Exit")) == 0
                 || GetCursorPos(&mut point) == 0
@@ -574,7 +574,7 @@ pub fn run(settings: &mut Settings) -> io::Result<()> {
                         }
                         ABOUT => {
                             let text = wide(concat!(
-                                "RuneRunner  ",
+                                "ExileChecker  ",
                                 env!("CARGO_PKG_VERSION"),
                                 "\n\nActivate again to refresh. Esc dismisses the overlay. A gold diamond marks a pinned list.\n\nRecipe and rune data from PathOfExpedition2, © 2026 iulian.icb, MIT license. Optional pricing from poe.ninja. Game assets belong to their owners.\n\n",
                                 include_str!("../../../REFERENCE-LICENSE.txt")
@@ -586,7 +586,7 @@ pub fn run(settings: &mut Settings) -> io::Result<()> {
                                     tray.0.hWnd
                                 },
                                 text.as_ptr(),
-                                w!("About RuneRunner"),
+                                w!("About ExileChecker"),
                                 MB_ICONINFORMATION,
                             );
                         }
@@ -609,7 +609,7 @@ pub fn run(settings: &mut Settings) -> io::Result<()> {
 
 #[test]
 fn duplicate_instance_is_rejected_until_guard_drops() {
-    let name = format!("Local\\RuneRunner.Test.{}", std::process::id());
+    let name = format!("Local\\ExileChecker.Test.{}", std::process::id());
     let first = Instance::acquire(&name).unwrap().unwrap();
     assert!(Instance::acquire(&name).unwrap().is_none());
     drop(first);

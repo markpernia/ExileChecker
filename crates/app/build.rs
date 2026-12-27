@@ -63,9 +63,9 @@ fn main() {
         env!("CARGO_PKG_VERSION_MINOR"),
         env!("CARGO_PKG_VERSION_PATCH")
     );
-    fs::write(out.join("RuneRunner.ico"), icon()).unwrap();
+    fs::write(out.join("ExileChecker.ico"), icon()).unwrap();
     let script = format!(
-        r#"1 ICON "RuneRunner.ico"
+        r#"1 ICON "ExileChecker.ico"
 1 VERSIONINFO
 FILEVERSION {numbers},0
 PRODUCTVERSION {numbers},0
@@ -76,9 +76,9 @@ BEGIN
  BEGIN
   BLOCK "040904b0"
   BEGIN
-   VALUE "FileDescription", "RuneRunner overlay\0"
-   VALUE "ProductName", "RuneRunner\0"
-   VALUE "OriginalFilename", "RuneRunner.exe\0"
+   VALUE "FileDescription", "ExileChecker overlay\0"
+   VALUE "ProductName", "ExileChecker\0"
+   VALUE "OriginalFilename", "ExileChecker.exe\0"
    VALUE "FileVersion", "{version}\0"
    VALUE "ProductVersion", "{version}\0"
   END

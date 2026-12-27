@@ -48,7 +48,7 @@ pub fn prepare_fonts() {
                     accent: 0xb5dcfa,
                     warning: false,
                     compact: None,
-                    lines: vec!["RuneRunner".into(), "Danger 1/5".into()],
+                    lines: vec!["ExileChecker".into(), "Danger 1/5".into()],
                 };
                 let _ = render::draw(dc, &label, &[mark]);
                 SelectObject(dc, old);
@@ -469,7 +469,7 @@ impl Overlay {
         unsafe {
             let cls = WNDCLASSW {
                 lpfnWndProc: Some(paint),
-                lpszClassName: w!("RuneRunner.Overlay"),
+                lpszClassName: w!("ExileChecker.Overlay"),
                 hInstance: GetModuleHandleW(null()),
                 ..Default::default()
             };
@@ -519,7 +519,7 @@ impl Overlay {
         };
         self.banner(
             game,
-            vec![format!("RuneRunner  ·  {label}")],
+            vec![format!("ExileChecker  ·  {label}")],
             expected_focus,
         );
     }
@@ -784,7 +784,7 @@ impl Drop for Overlay {
         unsafe {
             DestroyWindow(self.hwnd);
             // The assistant can be disabled and re-enabled in the same process.
-            UnregisterClassW(w!("RuneRunner.Overlay"), GetModuleHandleW(null()));
+            UnregisterClassW(w!("ExileChecker.Overlay"), GetModuleHandleW(null()));
             MARKS.with_borrow_mut(Vec::clear);
         }
     }

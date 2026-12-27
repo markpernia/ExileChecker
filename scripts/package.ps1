@@ -4,8 +4,8 @@ Push-Location "$PSScriptRoot\.."
 try {
     $metadata = cargo metadata --format-version 1 --locked --filter-platform $Platform | ConvertFrom-Json
     if ($LASTEXITCODE) {throw 'Cannot determine license inventory'}
-    $version = ($metadata.packages | Where-Object name -eq runerunner).version
-    $exe = Get-Item -LiteralPath 'target/release/RuneRunner.exe'
+    $version = ($metadata.packages | Where-Object name -eq exilechecker).version
+    $exe = Get-Item -LiteralPath 'target/release/ExileChecker.exe'
     if ($exe.VersionInfo.ProductVersion -ne $version) {throw 'Version resource mismatch'}
     if ($exe.Length -ge 15MB) {throw 'Release exceeds the size target'}
     & "$PSScriptRoot/check-paths.ps1" -Exe $exe.FullName
@@ -18,7 +18,7 @@ try {
     Copy-Item -LiteralPath $exe.FullName,'README.md','REFERENCE-LICENSE.txt','EE2-LICENSE.txt','REVIEW.md' -Destination $dir
     New-Item -ItemType Directory -Path "$dir/icons" | Out-Null
     Copy-Item -LiteralPath 'icons/item-names.txt' -Destination "$dir/icons"
-    $stem = "RuneRunner-$version"
+    $stem = "ExileChecker-$version"
     $names = Get-Content -LiteralPath 'icons/item-names.txt' -Encoding utf8
     $icons = @(Get-Content -LiteralPath 'icons/bundled.txt' -Encoding utf8)
     if (!$icons.Count -or ($icons | Sort-Object -Unique).Count -ne $icons.Count) {
@@ -40,13 +40,13 @@ try {
         foreach ($name in $icons) {
             if (!$archive.GetEntry("icons/$name")) {throw "Missing packaged icon: $name"}
         }
-        $stream = $archive.GetEntry('RuneRunner.exe').Open()
+        $stream = $archive.GetEntry('ExileChecker.exe').Open()
         try {
             $archived = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
             if ($archived -ne (Get-FileHash -LiteralPath $exe.FullName).Hash) {throw 'Packaged executable differs'}
         } finally { $stream.Dispose() }
     } finally { $archive.Dispose() }
-    $hashes = foreach ($file in @("$dir/RuneRunner.exe","release/$zip")) {
+    $hashes = foreach ($file in @("$dir/ExileChecker.exe","release/$zip")) {
         $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
         "$digest  $(Split-Path -Leaf $file)"
     }
