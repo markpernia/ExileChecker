@@ -569,6 +569,63 @@ mod tests {
     }
     #[test]
     #[ignore = "requires scripts/fixtures.ps1"]
+    fn screenshots_windowed_1080p() {
+        for (name, expected) in [
+            ("rune-assistant", 6),
+            ("seller-prices", 0),
+            ("modifier-filters", 0),
+        ] {
+            let bytes = std::fs::read(format!("../../target/fixtures/{name}.png.bgra")).unwrap();
+            let width = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+            let height = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+            let pitch = width * 4;
+            for (x, y, w, h) in [(0, 0, width, height), (2, 30, 1920, 1080)] {
+                let im = Image {
+                    data: &bytes[8 + y * pitch + x * 4..],
+                    width: w,
+                    height: h,
+                    pitch,
+                };
+                let panel = im.detect();
+                assert_eq!(panel.as_ref().map_or(0, |p| p.rows.len()), expected);
+                if let Some(p) = panel {
+                    assert_eq!(
+                        p.rows.iter().map(|r| r.slots).collect::<Vec<_>>(),
+                        [3, 3, 3, 2, 2, 2]
+                    );
+                    let names = p
+                        .readings
+                        .iter()
+                        .flatten()
+                        .map(|m| m.name.unwrap_or("?"))
+                        .collect::<Vec<_>>();
+                    assert_eq!(
+                        names,
+                        [
+                            "Prismatic",
+                            "Celestial",
+                            "Bond",
+                            "Prismatic",
+                            "Toxic",
+                            "Tidal",
+                            "Prismatic",
+                            "Arcane",
+                            "Cyclonic",
+                            "Prismatic",
+                            "Celestial",
+                            "Prismatic",
+                            "Moon",
+                            "Prismatic",
+                            "Tidal"
+                        ]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires scripts/fixtures.ps1"]
     fn screenshots() {
         for (name, n) in [
             ("rune-overlay.jpeg", 7),

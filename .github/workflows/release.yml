@@ -18,16 +18,72 @@ jobs:
     with:
       release: true
 
-  publish:
+  sign:
     needs: build
+    environment: release
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Require a matching tag and a commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF_NAME" == "v${VERSION:?}" ]] || { echo "::error::Version and tag differ"; exit 1; }
+          fi
+          base=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .merge_base_commit.sha)
+          [[ "$base" == "$GITHUB_SHA" ]] || { echo "::error::Release commit must be on main"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/release-sign.mjs
+            /crates/app/release-ed25519.pub
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: package
+      - name: Extract the executable for checksum validation
+        run: |
+          set -euo pipefail
+          unzip -p "package/ExileChecker-$VERSION-windows-x64.zip" ExileChecker.exe > package/ExileChecker.exe
+      - name: Sign the exact checksum bytes and verify with the embedded public key
+        env:
+          EXILECHECKER_SIGNING_KEY: ${{ secrets.EXILECHECKER_SIGNING_KEY }}
+        run: node scripts/release-sign.mjs sign "$VERSION" package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update-signature
+          path: package/ExileChecker-${{ needs.build.outputs.version }}.sha256.sig
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: [build, sign]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/release-sign.mjs
+            /crates/app/release-ed25519.pub
       - uses: actions/download-artifact@v4
         with:
           name: windows-x64
+          path: package
+      - uses: actions/download-artifact@v4
+        with:
+          name: update-signature
+          path: package
       - name: Verify package and publish release
+        working-directory: package
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
@@ -55,13 +111,14 @@ jobs:
             args+=(--latest)
           fi
           unzip -p "$zip" ExileChecker.exe > ExileChecker.exe
-          for file in ExileChecker.exe "$zip"; do
-            digest=$(sha256sum "$file" | cut -c1-64)
-            grep -Fxq "$digest  $file" "$sums" || { echo "::error::Checksum mismatch for $file"; exit 1; }
-          done
+          node ../scripts/release-sign.mjs verify "$VERSION" .
           unzip -p "$zip" RELEASE_NOTES.md > RELEASE_NOTES.md
           grep -q '[^[:space:]]' RELEASE_NOTES.md || { echo "::error::Missing release notes"; exit 1; }
-          gh release create "$tag" "${args[@]}" "$zip" "$sums" >> "$GITHUB_STEP_SUMMARY"
+          gh release create "$tag" "${args[@]}" "$zip" "$sums" "$sums.sig" >> "$GITHUB_STEP_SUMMARY"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir published
+          for file in "$zip" "$sums" "$sums.sig"; do
+            cmp "$file" "published/$file"
+          done
       - name: Point the README download button at the published ZIP
         env:
           GH_TOKEN: ${{ github.token }}

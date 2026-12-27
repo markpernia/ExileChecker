@@ -1,10 +1,12 @@
 //! The Win32 handles and unsafe calls stay on the tray thread.
+mod details;
 mod panel;
 use crate::{
     game,
     market::{self, Market, Mode, Unit},
     planner,
     settings::{Settings, Shortcut},
+    updates::{self, Channel, Updates},
 };
 use std::{
     io,
@@ -32,6 +34,116 @@ const NAMES: usize = 5;
 const CLEAR_TARGETS: usize = 6;
 const DEFAULT_TARGETS: usize = 7;
 const TARGET: usize = 100;
+const CHECK: usize = 14;
+const AUTO: usize = 15;
+const STABLE: usize = 16;
+const PREVIEW: usize = 17;
+const NOTES: usize = 18;
+const ALERTS: usize = 19;
+const RESTORE_ALERT: usize = 9;
+const SHOW_NOTES: u32 = WM_APP + 38;
+const REMINDER: usize = 83;
+
+fn updates_menu(parent: HMENU, checks: &Updates) -> Option<()> {
+    let status = checks.status();
+    let menu = submenu(parent, &format!("Updates · {status}"))?;
+    let installed = wide(&format!("Installed v{}", updates::INSTALLED));
+    unsafe {
+        if AppendMenuW(menu, MF_GRAYED, 0, installed.as_ptr()) == 0
+            || AppendMenuW(menu, MF_GRAYED, 0, wide(&status).as_ptr()) == 0
+            || AppendMenuW(menu, MF_SEPARATOR, 0, null()) == 0
+            || AppendMenuW(
+                menu,
+                if checks.checking() {
+                    MF_GRAYED
+                } else {
+                    MF_STRING
+                },
+                CHECK,
+                w!("Check now"),
+            ) == 0
+        {
+            return None;
+        }
+    }
+    add(
+        menu,
+        AUTO,
+        checks.automatic(),
+        "Check automatically · every 24 hours",
+    )?;
+    let channel = submenu(menu, "Channel")?;
+    add(
+        channel,
+        STABLE,
+        checks.channel() == Channel::Stable,
+        "Stable",
+    )?;
+    add(
+        channel,
+        PREVIEW,
+        checks.channel() == Channel::Preview,
+        "Preview · includes stable releases",
+    )?;
+    add(menu, ALERTS, checks.alerts(), "Notify me about updates")?;
+    if checks.published().is_some() {
+        add(menu, NOTES, false, "View release notes…")?;
+    }
+    if checks.skipped() {
+        add(menu, RESTORE_ALERT, false, "Undo skip for this version")?;
+    }
+    Some(())
+}
+
+#[test]
+#[ignore = "native Windows menu handles"]
+fn updates_submenu_controls() {
+    let dir = std::env::temp_dir().join(format!("ec-menu-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut checks = Updates::open(&dir);
+    for (auto, channel) in [(false, Channel::Stable), (true, Channel::Preview)] {
+        checks.configure(auto, Some(channel)).unwrap();
+        unsafe {
+            let root = CreatePopupMenu();
+            assert!(!root.is_null());
+            updates_menu(root, &checks).unwrap();
+            let menu = GetSubMenu(root, 0);
+            assert_eq!(GetMenuItemID(menu, 3), CHECK as u32);
+            assert_eq!(GetMenuItemID(menu, 4), AUTO as u32);
+            assert_eq!(
+                GetMenuState(menu, AUTO as u32, MF_BYCOMMAND) & MF_CHECKED != 0,
+                auto
+            );
+            let channels = GetSubMenu(menu, 5);
+            assert_eq!(GetMenuItemCount(channels), 2);
+            for (id, kind) in [(STABLE, Channel::Stable), (PREVIEW, Channel::Preview)] {
+                assert_eq!(
+                    GetMenuState(channels, id as u32, MF_BYCOMMAND) & MF_CHECKED != 0,
+                    kind == channel
+                );
+            }
+            DestroyMenu(root);
+        }
+    }
+    std::fs::remove_file(dir.join("updates.json")).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+fn schedule_checks(hwnd: HWND, checks: &mut Updates, manual: bool) {
+    checks.request(hwnd as isize, manual);
+    // One long-lived tray timer, no polling thread between checks.
+    unsafe {
+        KillTimer(hwnd, updates::TIMER);
+        if checks.automatic() {
+            SetTimer(
+                hwnd,
+                updates::TIMER,
+                checks.due_in().max(1) as u32 * 1000,
+                None,
+            );
+        }
+    }
+}
 
 // Windows recursively destroys attached submenus with the parent.
 fn submenu(parent: HMENU, title: &str) -> Option<HMENU> {
@@ -259,7 +371,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             // Explorer can send callbacks directly to this procedure, bypassing
             // GetMessage. Defer the modal menu until the callback has returned.
             CLICK => {
-                if matches!(
+                if lp as u32 & 0xffff == NIN_BALLOONUSERCLICK {
+                    PostMessageW(hwnd, SHOW_NOTES, 0, 0);
+                } else if matches!(
                     lp as u32 & 0xffff,
                     WM_LBUTTONUP | WM_RBUTTONUP | WM_CONTEXTMENU
                 ) {
@@ -308,7 +422,62 @@ fn icon() -> io::Result<HICON> {
 }
 
 struct Tray(NOTIFYICONDATAW);
+
+fn alert_wait(delay: u64, game_visible: impl FnOnce() -> bool) -> Option<u32> {
+    if delay > 0 {
+        Some(delay.min(4 * 3600) as u32 * 1000)
+    } else {
+        game_visible().then_some(60_000)
+    }
+}
+
+#[test]
+fn live_game_defers_due_alerts_until_minimized_or_closed() {
+    assert_eq!(alert_wait(0, || true), Some(60_000));
+    assert_eq!(alert_wait(0, || false), None);
+    assert_eq!(
+        alert_wait(3600, || panic!("reminder still pending")),
+        Some(3_600_000)
+    );
+}
+
 impl Tray {
+    fn notify(&self, checks: &mut Updates) {
+        let hwnd = self.0.hWnd;
+        unsafe {
+            KillTimer(hwnd, REMINDER);
+        }
+        let Some(delay) = checks.alert_delay(updates::now()) else {
+            return;
+        };
+        if let Some(wait) = alert_wait(delay, || game::running() || !game::focused().is_null()) {
+            // Only a pending notification needs a wake-up. Never poll GitHub here.
+            unsafe {
+                SetTimer(hwnd, REMINDER, wait, None);
+            }
+            return;
+        }
+        let Some(v) = checks.available().cloned() else {
+            return;
+        };
+        let mut data = self.0;
+        data.uFlags = NIF_INFO | NIF_REALTIME;
+        data.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME | NIIF_NOSOUND;
+        let title = wide("ExileChecker update available");
+        let text = wide(&format!(
+            "v{} → v{v}\nClick to read the release notes.",
+            updates::INSTALLED
+        ));
+        if text.len() > data.szInfo.len() {
+            return;
+        }
+        data.szInfoTitle[..title.len()].copy_from_slice(&title);
+        data.szInfo[..text.len()].copy_from_slice(&text);
+        if unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) } != 0 {
+            let _ = checks.preference(updates::Choice::Announced(v));
+        }
+    }
+
     fn create() -> io::Result<Self> {
         // SAFETY: The class and callback live for this process. A hidden top-level
         // window receives Explorer restart broadcasts without a visible taskbar entry.
@@ -370,7 +539,7 @@ impl Tray {
         Ok(())
     }
 
-    fn menu(&self, settings: &Settings, prices: &Market) -> io::Result<usize> {
+    fn menu(&self, settings: &Settings, prices: &Market, checks: &Updates) -> io::Result<usize> {
         // SAFETY: The popup owns no application data and is destroyed after selection.
         unsafe {
             let menu = CreatePopupMenu();
@@ -446,6 +615,7 @@ impl Tray {
                     w!("Show rune names only"),
                 ) == 0
                 || AppendMenuW(menu, check, LOG, w!("Local diagnostics")) == 0
+                || updates_menu(menu, checks).is_none()
                 || AppendMenuW(menu, MF_STRING, ABOUT, w!("About ExileChecker")) == 0
                 || AppendMenuW(menu, MF_SEPARATOR, 0, null()) == 0
                 || AppendMenuW(menu, MF_STRING, EXIT, w!("Exit")) == 0
@@ -490,10 +660,15 @@ pub fn run(settings: &mut Settings) -> io::Result<()> {
     let mut app = crate::app::App::new(tray.0.hWnd, settings)?;
     let mut prices = Market::open(settings.dir.clone());
     let mut panel = panel::Panel::default();
+    let mut checks = Updates::open(&settings.dir);
+    let mut details = details::Details::default();
+    schedule_checks(tray.0.hWnd, &mut checks, false);
+    tray.notify(&mut checks);
     if settings.display.show_settings {
         panel.show(settings, &prices)?;
     }
     app.update_prices(&prices, settings);
+    updates::download::install::ready()?;
     let mut msg = MSG::default();
     // SAFETY: GetMessage blocks on this thread's queue and initializes msg on success.
     unsafe {
@@ -504,6 +679,13 @@ pub fn run(settings: &mut Settings) -> io::Result<()> {
                 _ => {}
             }
             app.handle(&msg, settings, &mut prices)?;
+            if !details.hwnd.is_null()
+                && (WM_KEYFIRST..=WM_KEYLAST).contains(&msg.message)
+                && (msg.hwnd == details.hwnd || IsChild(details.hwnd, msg.hwnd) != 0)
+                && IsDialogMessageW(details.hwnd, &msg) != 0
+            {
+                continue;
+            }
             if !panel.hwnd.is_null()
                 && (WM_KEYFIRST..=WM_KEYLAST).contains(&msg.message)
                 && (msg.hwnd == panel.hwnd || IsChild(panel.hwnd, msg.hwnd) != 0)
@@ -512,24 +694,86 @@ pub fn run(settings: &mut Settings) -> io::Result<()> {
                 continue;
             }
             match msg.message {
+                updates::download::PROGRESS
+                    if !details.hwnd.is_null() && msg.hwnd == details.hwnd =>
+                {
+                    details.progress()
+                }
+                updates::READY => {
+                    checks.collect();
+                    tray.notify(&mut checks);
+                }
+                WM_TIMER if msg.hwnd == tray.0.hWnd && msg.wParam == REMINDER => {
+                    tray.notify(&mut checks)
+                }
+                SHOW_NOTES if msg.hwnd == tray.0.hWnd => {
+                    if let Err(e) = details.open(&checks) {
+                        error(&e);
+                    }
+                }
+                details::ACTION if !details.hwnd.is_null() && msg.hwnd == details.hwnd => {
+                    if let Err(e) = details.choose(msg.wParam, &mut checks) {
+                        error(&e);
+                    }
+                    tray.notify(&mut checks);
+                }
+                WM_TIMER if msg.hwnd == tray.0.hWnd && msg.wParam == updates::TIMER => {
+                    checks.collect();
+                    schedule_checks(tray.0.hWnd, &mut checks, false);
+                }
                 market::READY => {
                     if prices.collect() {
                         app.update_prices(&prices, settings);
                         panel.update(settings, &prices);
                     }
                 }
-                RESTORE => tray.add()?,
+                RESTORE => {
+                    tray.add()?;
+                    tray.notify(&mut checks);
+                }
                 SHOW_MENU | panel::CHOOSE if msg.hwnd == tray.0.hWnd || msg.hwnd == panel.hwnd => {
                     app.dismiss();
                     prices.collect();
                     let id = if msg.message == SHOW_MENU {
-                        tray.menu(settings, &prices)?
+                        checks.collect();
+                        tray.menu(settings, &prices, &checks)?
                     } else if msg.hwnd == panel.hwnd && !panel.hwnd.is_null() {
                         panel.choose(msg.wParam, settings, &prices)
                     } else {
                         0
                     };
                     match id {
+                        NOTES => {
+                            if let Err(e) = details.open(&checks) {
+                                error(&e);
+                            }
+                        }
+                        ALERTS | RESTORE_ALERT => {
+                            let choice = if id == ALERTS {
+                                updates::Choice::Toggle
+                            } else {
+                                updates::Choice::Restore
+                            };
+                            if let Err(e) = checks.preference(choice) {
+                                error(&e);
+                            }
+                            tray.notify(&mut checks);
+                        }
+                        CHECK => schedule_checks(tray.0.hWnd, &mut checks, true),
+                        AUTO | STABLE | PREVIEW => {
+                            let channel = match id {
+                                STABLE => Some(Channel::Stable),
+                                PREVIEW => Some(Channel::Preview),
+                                _ => None,
+                            };
+                            let auto = checks.automatic() ^ (id == AUTO);
+                            if let Err(e) = checks.configure(auto, channel) {
+                                error(&e);
+                            } else {
+                                schedule_checks(tray.0.hWnd, &mut checks, false);
+                                tray.notify(&mut checks);
+                            }
+                        }
                         panel::OPEN => {
                             if let Err(e) = panel.show(settings, &prices) {
                                 error(&e);

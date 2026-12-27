@@ -37,3 +37,6 @@ display.json
 market.json
 prices.json
 prices-v*.json
+updates.json
+*.pk8
+*.dpapi

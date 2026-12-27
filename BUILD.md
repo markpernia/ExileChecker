@@ -36,6 +36,9 @@ Windows CI workflow performs this check on pushes and pull requests.
 
 ## Publishing a Windows release
 
+Configure the release environment under [Update verification](#update-verification)
+before the first signed release. Missing or mismatched keys stop publication.
+
 1. Update the version in `crates/app/Cargo.toml`, refresh `Cargo.lock` with
    `cargo check` and update the version and verification details in `REVIEW.md`.
    Write player-facing notes in `release-notes/v<version>.md`, for example
@@ -43,13 +46,14 @@ Windows CI workflow performs this check on pushes and pull requests.
    Check artwork permissions and the distribution notes before publishing.
 2. Push the reviewed changes to `main`. Wait for **Windows checks** to pass.
 3. In GitHub, choose **Actions → Release ExileChecker → Run workflow** on
-   `main`. Alternatively, push a matching Git tag such as `v1.2.0`.
+   `main`. Alternatively, push a matching Git tag such as `v1.2.0` on a commit
+   already merged into `main`.
    Use one method per version. A regular branch push never publishes a release.
 
 The workflow builds the selected commit, checks dependencies, verifies the
-Windows package and publishes the ZIP and SHA-256 file. GitHub displays the
+Windows package and publishes the ZIP, SHA-256 file and detached signature. GitHub displays the
 same notes included in the ZIP as `RELEASE_NOTES.md`.
-After publication, the workflow verifies the ZIP link and updates the download
+After publication, the workflow downloads and compares all three assets before updating the download
 button in `README.md` on `main`. This includes prereleases. Keep the button's
 alt text intact so the workflow can locate it.
 It uses the repository's built-in token. Versions containing a prerelease
@@ -83,6 +87,85 @@ The benchmark runs the same temporary 1920 × 1080 fixture in an optimized
 test binary. It reports recognition, first paint, closure and peak working
 set for each run. Run it from a configured build shell with Explorer active.
 
+
+## Update verification
+
+The client uses the 32-byte Ed25519 public key in `crates/app/release-ed25519.pub`.
+The matching private key must stay outside the source tree and release artifacts.
+The updater expects a third release asset, `ExileChecker-<version>.sha256.sig`,
+containing the 64 raw signature bytes over the exact bytes of the SHA-256 file.
+Keep the two LF-terminated lines and filenames emitted by `scripts/package.ps1`.
+The versioned Windows ZIP filename binds the signed digest to its release.
+
+### One-time GitHub setup
+
+1. Create a GitHub Actions environment named `release` in the ExileChecker
+   repository. Restrict it to the protected `main` branch and reviewed version
+   tags. Protect the tag namespace and require review of workflow changes.
+   Enable deployment approval where available.
+2. Set the **environment secret** `EXILECHECKER_SIGNING_KEY` to the single-line
+   base64 encoding of the matching Ed25519 PKCS#8 private key in DER format.
+   Use a trusted key-management session and pass the value directly through
+   standard input to `gh secret set EXILECHECKER_SIGNING_KEY --env release --repo markpernia/ExileChecker`.
+   Never paste the key into a command, issue or log. A Windows DPAPI backup is
+   encrypted and cannot be used directly as the secret. Keep the original backup.
+3. Check that the secret name appears under the environment. The build job and
+   pull-request tests use disposable keys only. The read-only signing job
+   supplies the real secret only to the Node.js signing step. The publishing
+   job verifies the signature independently without the private key.
+
+The client trusts its embedded public key. Do not generate a replacement key
+for an existing client without a migration plan. Local packages remain unsigned
+unless separately signed. Older unsigned releases still have readable notes.
+This mechanism does not sign Windows executables with Authenticode.
+
+Run `node --test scripts/release-sign.test.mjs` to check key mismatch,
+malformed manifests, asset changes and signature tampering without secrets.
+
+The worker stages a maximum of 32 MiB in the user's local data directory.
+The version directory contains `package.zip`, `manifest.sha256` and `manifest.sig`.
+The portable installer rechecks the signed manifest and ZIP digest before
+shutdown. A temporary copy of the running client waits for the original
+process to exit and repeats verification before unpacking. Only the executable,
+packaged documents and icon files are allowed. The limit is 512 files and
+64 MiB uncompressed. Keep the executable below 15 MiB.
+
+The helper backs up affected files under `.ExileChecker-update/transaction/backup`,
+replaces the executable last and checks its digest again. A new client must
+signal tray readiness within 30 seconds. On failure the helper reverses the
+changes and tries to restart the old client. Preserve the transaction folder
+if recovery fails. This does not cover a power loss or a crash after startup.
+Test from a writable, extracted release outside a checkout. After packaging,
+run `cargo test --locked packaged_archive -- --ignored` with Node.js available
+to check ZIP compatibility and verify a disposable signature with the Rust client.
+
+### Isolated Windows update test
+
+Use PowerShell 7.4 or newer, Node.js, and the local GNU build tools. Build and
+package the current checkout first. Close any running ExileChecker client.
+Run these commands from the repository root in an interactive Windows session.
+
+```powershell
+$fixture = pwsh -NoProfile -File ./scripts/prepare-update-test.ps1
+if ($LASTEXITCODE) { throw 'Fixture build failed' }
+./scripts/test-update.ps1 -Root $fixture
+```
+
+The preparation script builds a disposable predecessor in a separate target
+directory. Only that copy uses a temporary public key, a lower version and
+file-backed downloads. The private test key exists in memory only. The new
+executable comes from the actual local ZIP. Never distribute the test client.
+
+The desktop test uses a separate data folder, interacts with the test client's
+own windows and checks refusal, tampering, installation and rollback. It checks
+the executable hash, guide, settings, unrelated files and helper cleanup.
+The rollback case signs a mismatched version to force startup rejection.
+The disposable folders under `target/update-test-*` can be removed after testing.
+
+For the optional network checks run
+`cargo test --locked -- --ignored github_metadata_only github_checksum_redirect`
+from a configured build shell. These read public release metadata and check the
+legacy ZIP against its checksum in memory. They never install that release.
 
 ## Rune catalog and testing
 

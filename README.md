@@ -127,9 +127,27 @@ Right-click the tray diamond to pause **Rune Assistant** or **Item Inspector** i
 | Missing icons | Extract the whole ZIP again and restart ExileChecker. |
 | A second launch does nothing | Use the existing tray diamond. Only one instance runs at a time. |
 
+## Check for updates
+
+Right-click the tray diamond and open **Updates**. Choose **Check now**, then reopen the menu to see the result. **Stable** checks for stable releases only. **Preview** includes both stable releases and prereleases. Preview builds start on Preview.
+
+Click an update notification or choose **Updates → View release notes** to compare versions and read what's changed. Notifications wait until Path of Exile 2 is minimized or closed. Windows notification settings can also silence them.
+
+- **Remind me in 4 hours** postpones the alert. If ExileChecker is closed when the reminder is due, it checks again on your next launch.
+- **Skip this version** silences that release. Choose **Updates → Undo skip for this version** to restore the alert.
+- Turn off **Notify me about updates** to keep checking without interruptions.
+
+**Check automatically** is on by default. ExileChecker checks GitHub for public release information at startup if a check is due and every 24 hours while running. This works independently of market pricing. Turn it off to use manual checks only. No item or account data is sent to GitHub.
+
+**Download** appears in the release notes when a newer signed Windows package is available. You can cancel the download or close the window to stop it.
+
+Choose **Install and restart** when you're ready. Confirm to restart ExileChecker. Path of Exile 2 stays open and your settings are kept. You can also close the window and return to **Updates → View release notes** later.
+
+Keep the full extracted folder together in a location you can write to. If the new version fails to start, ExileChecker tries to restore the previous version. If recovery fails, keep the `.ExileChecker-update` folder for its backup.
+
 ## Privacy and removal
 
-Rune Assistant checks the game window when you request a scan. Clicking while cards are active or toggling the pin can also check the list. ExileChecker does not save screenshots.
+Rune Assistant checks the game window when you request a scan. If the list is still opening, it can retry up to three times. Clicking while cards are active or toggling the pin can also check the list. ExileChecker does not save screenshots.
 
 Item Inspector reads a fresh copy while the game is focused. It rejects copies owned by another app. If Windows reports no owner, ExileChecker checks for English item text but cannot verify the source. It leaves the game copy on your clipboard and does not log or upload the full text.
 

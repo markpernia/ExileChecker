@@ -14,6 +14,12 @@ foreach ($name in $hashes.Keys) {
         Invoke-WebRequest "https://raw.githubusercontent.com/iulicafarafrica/PathOfExpedition2/main/docs/screenshots/$name" -OutFile $path -ErrorAction Stop
     }
     if ((Get-FileHash $path).Hash -ne $hashes[$name]) {throw "Unexpected fixture $name"}
+}
+foreach ($path in @(
+    foreach ($name in $hashes.Keys) { Join-Path $root $name }
+    Get-ChildItem "$PSScriptRoot/../docs/previews/*.png" | Select-Object -ExpandProperty FullName
+)) {
+    $name = Split-Path $path -Leaf
     $image = [Drawing.Bitmap]::new($path)
     $rect = [Drawing.Rectangle]::new(0,0,$image.Width,$image.Height)
     $bits = $image.LockBits($rect,[Drawing.Imaging.ImageLockMode]::ReadOnly,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -22,7 +28,7 @@ foreach ($name in $hashes.Keys) {
         [BitConverter]::GetBytes($image.Width).CopyTo($pixels,0)
         [BitConverter]::GetBytes($image.Height).CopyTo($pixels,4)
         [Runtime.InteropServices.Marshal]::Copy($bits.Scan0,$pixels,8,$pixels.Length-8)
-        [IO.File]::WriteAllBytes("$path.bgra",$pixels)
+        [IO.File]::WriteAllBytes("$root/$name.bgra",$pixels)
         "$name $($image.Width) x $($image.Height)"
     } finally { $image.UnlockBits($bits); $image.Dispose() }
 }

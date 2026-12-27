@@ -10,8 +10,12 @@ mod runes;
 mod settings;
 mod trade;
 mod tray;
+mod updates;
 
 fn run() -> std::io::Result<()> {
+    if updates::download::install::helper()? {
+        return Ok(());
+    }
     let Some(_instance) = tray::Instance::acquire("Local\\ExileChecker.Tray.v1")? else {
         return Ok(());
     };
@@ -26,7 +30,9 @@ fn run() -> std::io::Result<()> {
 }
 
 fn main() {
-    if let Err(e) = run() {
+    if let Err(e) = run()
+        && !updates::download::install::restarting()
+    {
         tray::error(&e);
     }
 }

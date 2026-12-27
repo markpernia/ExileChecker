@@ -85,8 +85,7 @@ impl Graphics {
             })
         }
     }
-    // One authorized input yields at most one mapped frame. Prepare the capture
-    // item first, but start the session only once the opening click has settled.
+    // Map one frame per attempt. Start only after the requested opening delay.
     pub fn capture<T>(
         &self,
         hwnd: isize,

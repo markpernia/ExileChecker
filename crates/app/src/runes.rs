@@ -52,26 +52,41 @@ struct Job {
     result: mpsc::Receiver<Option<capture::Scan>>,
 }
 struct Request {
+    kind: ScanKind,
     not_before: std::time::Instant,
     game: isize,
     cancel: Arc<AtomicBool>,
     result: mpsc::Sender<Option<capture::Scan>>,
 }
+// A list may still be opening in the first frame. Retry only a new opening,
+// never a close check. The capture worker waits interruptibly until each due time.
+fn retry_at(
+    kind: ScanKind,
+    attempt: usize,
+    first: std::time::Instant,
+    now: std::time::Instant,
+) -> Option<std::time::Instant> {
+    use std::time::Duration;
+    if kind != ScanKind::Open {
+        return None;
+    }
+    let offset = *[90, 225, 410].get(attempt)?;
+    let next = (first + Duration::from_millis(offset)).max(now + Duration::from_millis(45));
+    (next <= first + Duration::from_millis(600)).then_some(next)
+}
+
 fn prepare(tray: isize) -> io::Result<mpsc::Sender<Request>> {
     let (tx, rx) = mpsc::channel::<Request>();
     thread::Builder::new()
         .name("window-capture".into())
         .spawn(move || {
             let mut graphics = capture::Graphics::new().ok();
-            while let Ok(request) = rx.recv() {
+            'requests: while let Ok(request) = rx.recv() {
                 let active = || {
                     !request.cancel.load(Ordering::Acquire)
                         && unsafe { GetForegroundWindow() as isize == request.game }
                         && is_game(request.game as HWND)
                 };
-                if graphics.is_none() && active() {
-                    graphics = capture::Graphics::new().ok();
-                }
                 let notify = |frame| {
                     if request.result.send(frame).is_ok() {
                         unsafe {
@@ -79,17 +94,40 @@ fn prepare(tray: isize) -> io::Result<mpsc::Sender<Request>> {
                         }
                     }
                 };
-                if !graphics.as_ref().is_some_and(|gpu| {
-                    gpu.capture(request.game, active, request.not_before, |scan| {
-                        notify(Some(scan))
-                    })
-                    .is_ok()
-                }) {
-                    if active() {
-                        graphics = None;
+                let mut due = request.not_before;
+                let mut attempt = 0;
+                let mut miss = None;
+                while active() {
+                    if graphics.is_none() {
+                        graphics = capture::Graphics::new().ok();
                     }
-                    notify(None);
+                    let Some(gpu) = graphics.as_ref() else { break };
+                    match gpu.capture(request.game, active, due, |scan| {
+                        if scan.panel.is_some() || request.kind != ScanKind::Open {
+                            notify(Some(scan));
+                            true
+                        } else {
+                            miss = Some(scan);
+                            false
+                        }
+                    }) {
+                        Ok(true) => continue 'requests,
+                        Ok(false) => {}
+                        Err(_) if !active() => break,
+                        Err(_) => graphics = None,
+                    }
+                    let Some(next) = retry_at(
+                        request.kind,
+                        attempt,
+                        request.not_before,
+                        std::time::Instant::now(),
+                    ) else {
+                        break;
+                    };
+                    due = next;
+                    attempt += 1;
                 }
+                notify(miss);
             }
         })?;
     Ok(tx)
@@ -201,6 +239,7 @@ impl RuneAssistant {
         let (tx, result) = mpsc::channel();
         requests
             .send(Request {
+                kind,
                 not_before: std::time::Instant::now()
                     + std::time::Duration::from_millis(match kind {
                         ScanKind::Check => 100,
@@ -465,6 +504,22 @@ fn inspect_list() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn late_opening_has_three_bounded_retries_but_closing_never_waits() {
+        use std::time::{Duration, Instant};
+        let first = Instant::now();
+        let mut now = first;
+        for (attempt, delay) in [90, 225, 410].into_iter().enumerate() {
+            now = retry_at(ScanKind::Open, attempt, first, now).unwrap();
+            assert_eq!(now - first, Duration::from_millis(delay));
+        }
+        assert!(retry_at(ScanKind::Open, 3, first, now).is_none());
+        assert!(retry_at(ScanKind::Open, 0, first, first + Duration::from_millis(600)).is_none());
+        for kind in [ScanKind::Refresh, ScanKind::Check] {
+            assert!(retry_at(kind, 0, first, first).is_none());
+        }
+    }
+
     #[test]
     fn close_button_scales_without_dismissing_on_runes() {
         for scale in [1, 2] {
