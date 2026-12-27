@@ -22,6 +22,7 @@ If you're upgrading, exit the old instance from the tray first. Extract the new 
 | Inspect the item under your pointer | **Ctrl + C** |
 | Inspect with advanced modifier details | **Ctrl + Alt + C** |
 | Open or cancel the filter editor | **Ctrl + Space** |
+| Move the Item Inspector or filter editor | Drag the title bar with the left mouse button |
 | Open the current comparison on PoE 2 Trade | **Ctrl + F7** |
 | Compare the exact base without extra stat filters, when available | **Ctrl + F6** |
 | Dismiss the overlay | **Esc** |
@@ -48,6 +49,8 @@ Prices cover the **whole stack**. Five orbs worth 4 Exalted each show 20 Exalted
 Closing the list, moving with W/A/S/D, scrolling or switching windows dismisses the cards. After scrolling, repeat the shortcut once the rows settle. Choose **Hide on Ctrl release** for hold-to-show behavior. Pinning keeps cards visible after you release Ctrl.
 
 ## Check an item
+
+Drag the title bar of an item card or its filter editor to move both. RuneRunner remembers the position when you release the mouse. The card stays inside the game window and shifts to fit a taller editor. Choose **Settings → Overlay → Reset Item Inspector position** to restore bottom center. Rune reward cards stay beside their rows.
 
 Enable **Item Inspector** from the tray. Hover an item in your inventory or stash and press **Ctrl + C**. For equipment, use **Ctrl + Alt + C** to include any available affix names, tiers and roll ranges. The card appears above the bottom HUD.
 

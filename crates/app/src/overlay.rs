@@ -71,6 +71,7 @@ pub struct Overlay {
     pub hwnd: HWND,
     pub prices: crate::market::View,
     display: Display,
+    inspector_origin: std::cell::Cell<Option<[u16; 2]>>,
     pub pinned: bool,
 }
 use crate::{
@@ -310,6 +311,20 @@ fn layout(origin: POINT, width: i32, height: i32, dpi: u32) -> (i32, i32, i32, i
     )
 }
 
+fn header_at(hwnd: HWND, mut p: POINT) -> bool {
+    if unsafe { ScreenToClient(hwnd, &mut p) } == 0 {
+        return false;
+    }
+    MARKS.with_borrow(|marks| {
+        marks.first().is_some_and(|m| {
+            m.inspection.as_ref().is_some_and(|c| c.rarity.is_some())
+                && (0..m.label.right).contains(&p.x)
+                && p.y >= 0
+                && (p.y as f32 * inspection::WIDTH) < inspection::HEADER * m.label.right as f32
+        })
+    })
+}
+
 fn button_at(hwnd: HWND, mut p: POINT) -> Option<crate::input::Action> {
     if unsafe { ScreenToClient(hwnd, &mut p) } == 0 {
         return None;
@@ -326,19 +341,25 @@ unsafe extern "system" fn paint(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> i
     // to the paint transaction supplied by Windows.
     unsafe {
         match msg {
+            WM_SETCURSOR => {
+                let mut p = POINT::default();
+                if GetCursorPos(&mut p) != 0 && header_at(hwnd, p) {
+                    SetCursor(LoadCursorW(null_mut(), IDC_SIZEALL));
+                    return 1;
+                }
+                DefWindowProcW(hwnd, msg, wp, lp)
+            }
             WM_NCHITTEST => MARKS.with_borrow(|marks| {
+                let point = POINT {
+                    x: lp as i16 as i32,
+                    y: (lp >> 16) as i16 as i32,
+                };
                 if marks
                     .first()
                     .and_then(|m| m.inspection.as_ref())
                     .is_some_and(|card| card.editor.is_some())
-                    || button_at(
-                        hwnd,
-                        POINT {
-                            x: lp as i16 as i32,
-                            y: (lp >> 16) as i16 as i32,
-                        },
-                    )
-                    .is_some()
+                    || header_at(hwnd, point)
+                    || button_at(hwnd, point).is_some()
                 {
                     HTCLIENT as isize
                 } else {
@@ -363,6 +384,49 @@ unsafe extern "system" fn paint(hwnd: HWND, msg: u32, wp: usize, lp: isize) -> i
 }
 
 impl Overlay {
+    pub fn header(&self, p: POINT) -> bool {
+        self.visible() && header_at(self.hwnd, p)
+    }
+
+    pub fn drag_to(&self, game: HWND, mut p: POINT, grab: POINT) -> Option<[u16; 2]> {
+        let mut game_rect = RECT::default();
+        let mut card = RECT::default();
+        let mut origin = POINT::default();
+        // Both rectangles are client pixels. Convert to desktop coordinates
+        // only for SetWindowPos so a monitor left of the primary works too.
+        unsafe {
+            if !self.visible()
+                || GetClientRect(game, &mut game_rect) == 0
+                || GetClientRect(self.hwnd, &mut card) == 0
+                || ClientToScreen(game, &mut origin) == 0
+                || ScreenToClient(game, &mut p) == 0
+                || game_rect.right < card.right
+                || game_rect.bottom < card.bottom
+            {
+                return None;
+            }
+            let client = [game_rect.right, game_rect.bottom];
+            let size = [card.right, card.bottom];
+            let pos = inspection::anchor([p.x - grab.x, p.y - grab.y], client, size);
+            if self.inspector_origin.get() != Some(pos) {
+                let [x, y] = inspection::placement(Some(pos), client, size);
+                if SetWindowPos(
+                    self.hwnd,
+                    null_mut(),
+                    origin.x + x,
+                    origin.y + y,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+                ) == 0
+                {
+                    return None;
+                }
+                self.inspector_origin.set(Some(pos));
+            }
+            Some(pos)
+        }
+    }
     pub fn button(&self, p: POINT) -> Option<crate::input::Action> {
         if !self.visible() {
             return None;
@@ -391,6 +455,7 @@ impl Overlay {
         Some((lp as i16 as f32 * k, (lp >> 16) as i16 as f32 * k))
     }
     pub fn configure(&mut self, ui: Display) {
+        self.inspector_origin.set(ui.inspector_origin);
         if self.display != ui {
             unsafe {
                 SetLayeredWindowAttributes(self.hwnd, CLEAR, ui.alpha(), LWA_ALPHA | LWA_COLORKEY);
@@ -434,6 +499,7 @@ impl Overlay {
                 hwnd: window,
                 prices: Default::default(),
                 display: Default::default(),
+                inspector_origin: Default::default(),
                 pinned: false,
             };
             if SetLayeredWindowAttributes(window, CLEAR, 238, LWA_ALPHA | LWA_COLORKEY) == 0 {
@@ -494,8 +560,10 @@ impl Overlay {
             let (mut x, mut y, mut w, mut h) = layout(p, r.right, r.bottom, dpi);
             if let Some(card) = inspection.as_deref() {
                 (w, h) = card.size(r.right, r.bottom, dpi, self.display.percent());
-                x = p.x + (r.right - w) / 2;
-                y = p.y + (r.bottom - h - r.bottom / 10).max(0);
+                let [left, top] =
+                    inspection::placement(self.inspector_origin.get(), [r.right, r.bottom], [w, h]);
+                x = p.x + left;
+                y = p.y + top;
             } else if lines.len() > 1 {
                 w = (520 * dpi.clamp(96, 480) as i32 / 96).min(r.right);
                 x = p.x + (r.right - w) / 2;
@@ -719,6 +787,83 @@ impl Drop for Overlay {
             UnregisterClassW(w!("RuneRunner.Overlay"), GetModuleHandleW(null()));
             MARKS.with_borrow_mut(Vec::clear);
         }
+    }
+}
+
+#[test]
+#[ignore = "native Windows offscreen drag test"]
+fn inspector_drag_window() {
+    crate::game::dpi();
+    // SAFETY: Both windows belong to this test. No input is sent to the game.
+    unsafe {
+        let focus = GetForegroundWindow();
+        let left = GetSystemMetrics(SM_XVIRTUALSCREEN) - 3000;
+        let game = CreateWindowExW(
+            WS_EX_NOACTIVATE,
+            w!("BUTTON"),
+            null(),
+            WS_POPUP,
+            left,
+            0,
+            2400,
+            1600,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null(),
+        );
+        assert!(!game.is_null());
+        let mut window = Overlay::new().unwrap();
+        let hwnd = window.hwnd;
+        let bounds = || {
+            let mut r = RECT::default();
+            assert_ne!(GetWindowRect(hwnd, &mut r), 0);
+            r
+        };
+        window.inspect_window(game, example_card(), focus);
+        let initial = bounds();
+        let grab = POINT { x: 30, y: 15 };
+        assert!(window.header(POINT {
+            x: initial.left + grab.x,
+            y: initial.top + grab.y
+        }));
+        let target = POINT {
+            x: left + 250 + grab.x,
+            y: 70 + grab.y,
+        };
+        let pos = window.drag_to(game, target, grab).unwrap();
+        let moved = bounds();
+        assert_eq!((moved.left, moved.top), (left + 250, 70));
+        let mut card = example_card();
+        card.editor = Some(crate::trade::editor::advanced_sample());
+        window.inspect_window(game, card, focus);
+        let edit = bounds();
+        assert_eq!((edit.left, edit.top), (moved.left, moved.top));
+        window
+            .drag_to(
+                game,
+                POINT {
+                    x: left + 2800,
+                    y: 1900,
+                },
+                grab,
+            )
+            .unwrap();
+        let edge = bounds();
+        assert_eq!((edge.right, edge.bottom), (left + 2400, 1600));
+        window.configure(Display {
+            inspector_origin: Some(pos),
+            ..Default::default()
+        });
+        window.inspect_window(game, example_card(), focus);
+        assert_eq!(bounds().left, moved.left);
+        window.configure(Display::default());
+        window.inspect_window(game, example_card(), focus);
+        assert_eq!(bounds().left, initial.left);
+        window.hide();
+        assert!(!window.header(target));
+        assert_eq!(GetForegroundWindow(), focus);
+        DestroyWindow(game);
     }
 }
 

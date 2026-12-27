@@ -279,6 +279,8 @@ pub struct Display {
     pub opacity: usize,
     pub scale: usize,
     pub position: usize,
+    // Inspector's top-left corner as fractions of the game client (0..=65535).
+    pub inspector_origin: Option<[u16; 2]>,
     pub danger: usize,
     pub language: usize,
     pub pin_key: usize,
@@ -323,6 +325,7 @@ fn display_roundtrip() {
     let ui = Display {
         scale: 4,
         position: 2,
+        inspector_origin: Some([12345, 60000]),
         pin_key: 1,
         ..Default::default()
     };

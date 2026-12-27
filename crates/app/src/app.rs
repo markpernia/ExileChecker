@@ -10,7 +10,16 @@ use crate::{
     settings::Settings,
 };
 use std::{io, ptr::null_mut};
-use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+use windows_sys::Win32::{
+    Foundation::{HWND, POINT},
+    UI::WindowsAndMessaging::*,
+};
+
+struct Drag {
+    start: POINT,
+    grab: POINT,
+    moved: bool,
+}
 
 pub struct App {
     tray: HWND,
@@ -21,6 +30,8 @@ pub struct App {
     inspector: Inspector,
     // Exactly one native overlay. Reuse the rune window when both are enabled.
     standalone: Option<Overlay>,
+    drag: Option<Drag>,
+    header_pressed: bool,
 }
 
 impl App {
@@ -38,6 +49,8 @@ impl App {
             runes: None,
             inspector: Inspector::default(),
             standalone: None,
+            drag: None,
+            header_pressed: false,
         };
         app.configure(settings)?;
         Ok(app)
@@ -111,6 +124,7 @@ impl App {
             .or_else(|| self.runes.as_ref().map(RuneAssistant::overlay))
     }
     fn hide_inspection(&mut self) {
+        self.drag = None;
         if self.inspector.cancel(self.tray)
             && let Some(window) = self.window()
         {
@@ -153,18 +167,70 @@ impl App {
             None => {}
         }
     }
+    fn move_inspector(&mut self, p: POINT, released: bool, settings: &mut Settings) {
+        let Some(drag) = self.drag.as_mut() else {
+            return;
+        };
+        drag.moved |= p.x.abs_diff(drag.start.x) >= 3 || p.y.abs_diff(drag.start.y) >= 3;
+        let grab = drag.grab;
+        let moved = drag.moved;
+        let position = if moved {
+            self.window().and_then(|w| w.drag_to(self.target, p, grab))
+        } else {
+            None
+        };
+        if released {
+            self.drag = None;
+            if !self.inspector.editing() {
+                unsafe {
+                    SetTimer(self.tray, inspector::HIDE, 11000, None);
+                }
+            }
+            if let Some(pos) = position
+                && settings.display.inspector_origin != Some(pos)
+            {
+                settings.display.inspector_origin = Some(pos);
+                if let Err(e) = settings.display.save(&settings.dir) {
+                    crate::tray::error(&e);
+                }
+            }
+        }
+    }
     pub fn handle(
         &mut self,
         msg: &MSG,
-        settings: &Settings,
+        settings: &mut Settings,
         prices: &mut Market,
     ) -> io::Result<()> {
+        if msg.message == WM_LBUTTONDOWN
+            && self.inspector.active()
+            && !self.target.is_null()
+            && game::focused() == self.target
+            && let Some(window) = self.window().filter(|w| w.hwnd == msg.hwnd)
+        {
+            self.header_pressed = window.header(msg.pt);
+            if self.header_pressed {
+                self.drag = Some(Drag {
+                    start: msg.pt,
+                    grab: POINT {
+                        x: msg.lParam as i16 as i32,
+                        y: (msg.lParam >> 16) as i16 as i32,
+                    },
+                    moved: false,
+                });
+            }
+            return Ok(());
+        }
         if msg.message == WM_LBUTTONUP
             && !self.target.is_null()
             && game::focused() == self.target
             && let Some(window) = self.window().filter(|w| w.hwnd == msg.hwnd)
             && let Some((x, y)) = window.pointer(msg.lParam)
         {
+            if self.header_pressed {
+                self.move_inspector(msg.pt, true, settings);
+                return Ok(());
+            }
             if !self.inspector.editing() {
                 match window.button(msg.pt) {
                     Some(Action::Edit) => {
@@ -215,7 +281,7 @@ impl App {
                     window.inspect(self.target, lines);
                 }
             }
-            WM_TIMER if msg.wParam == inspector::HIDE => {
+            WM_TIMER if msg.wParam == inspector::HIDE && self.drag.is_none() => {
                 if self.inspector.expire(self.tray)
                     && let Some(window) = self.window()
                 {
@@ -230,10 +296,18 @@ impl App {
                     return self.refresh();
                 }
                 let action = self.keys.action(msg.lParam, settings.shortcut, self.target);
+                // The non-activating overlay cannot rely on Win32 mouse capture
+                // outside its bounds. The tray already receives game mouse input.
+                if self.drag.is_some() && matches!(action, Action::None | Action::ClickUp) {
+                    self.move_inspector(msg.pt, action == Action::ClickUp, settings);
+                    return Ok(());
+                }
                 // Let the overlay's own button-up dispatch the click once.
                 if matches!(action, Action::ClickUp | Action::Start)
                     && self.inspector.active()
-                    && self.window().and_then(|w| w.button(msg.pt)).is_some()
+                    && self
+                        .window()
+                        .is_some_and(|w| w.header(msg.pt) || w.button(msg.pt).is_some())
                 {
                     return Ok(());
                 }
@@ -260,6 +334,7 @@ impl App {
                         return Ok(());
                     }
                     Action::CopyItem => {
+                        self.drag = None;
                         if let Some(runes) = &mut self.runes {
                             runes.cancel();
                         }

@@ -9,6 +9,7 @@ const STARTUP: usize = BASE;
 pub(super) const RUNES: usize = BASE + 3;
 pub(super) const INSPECT: usize = BASE + 4;
 pub(super) const LIVE: usize = BASE + 5;
+const RESET_INSPECTOR: usize = BASE + 6;
 pub(super) const LIVE_LABEL: &str = "Live asks · send equipment filters to PoE Trade on Ctrl+C";
 pub(super) const INSPECT_LABEL: &str = "Item Inspector · read copied item on Ctrl+C";
 const SHOW: usize = BASE + 1;
@@ -103,7 +104,13 @@ fn populate(menu: HMENU, index: usize, s: &Settings, m: &Market) -> Option<()> {
         2 => {
             choices(menu, "Opacity", 4, u.opacity, OPACITY)?;
             choices(menu, "Scale", 5, u.scale, SCALE)?;
-            choices(menu, "Position", 6, u.position, POSITION)?;
+            choices(menu, "Rune card position", 6, u.position, POSITION)?;
+            add(
+                menu,
+                RESET_INSPECTOR,
+                false,
+                "Reset Item Inspector position",
+            )?;
             add(menu, NAMES, s.planner.names_only, "Show rune names only")?;
         }
         3 => {
@@ -145,6 +152,7 @@ pub fn apply(s: &mut Settings, id: usize) -> io::Result<()> {
         RUNES => u.runes_disabled = !u.runes_disabled,
         INSPECT => u.inspect_items = !u.inspect_items,
         LIVE => u.live_asks = !u.live_asks,
+        RESET_INSPECTOR => u.inspector_origin = None,
         STARTUP => return toggle_startup(),
         SHOW => u.show_settings = !u.show_settings,
         MINIMIZE => u.minimize = !u.minimize,
@@ -480,6 +488,10 @@ fn feature_toggle_preserves_previous_preferences() {
     assert!(s.display.detailed);
     assert_eq!(s.display.percent(), 125);
     let old = s.display;
+    assert_eq!(old.inspector_origin, None);
+    s.display.inspector_origin = Some([31000, 9000]);
+    apply(&mut s, RESET_INSPECTOR).unwrap();
+    assert_eq!(Settings::load(dir.clone()).unwrap().display, old);
     assert!(!old.inspect_items);
     assert!(!old.live_asks);
     apply(&mut s, LIVE).unwrap();

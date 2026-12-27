@@ -68,7 +68,14 @@ impl Painter {
             18.
         };
         let corrupted = c.detail.ends_with(" · Corrupted");
-        let end = if corrupted { 367. } else { 465. };
+        let end = if corrupted { 346. } else { 443. };
+        if c.rarity.is_some() {
+            for dx in [0., 5.] {
+                for dy in [0., 5., 10.] {
+                    fill(end + 8. + dx, 16. + dy, 2.5, 2.5, 0xb29973);
+                }
+            }
+        }
         text(&c.title, start, 8., end - start, 29., 21., tint, true)?;
         text(
             c.detail.trim_end_matches(" · Corrupted"),

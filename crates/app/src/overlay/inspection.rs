@@ -8,6 +8,39 @@ pub const TABLE: f32 = 28.;
 pub const ROW: f32 = 25.;
 pub const STATUS: f32 = 34.;
 
+// Use client dimensions, not remaining travel. Growing the card to show
+// filters then keeps the title in place unless a screen edge intervenes.
+pub(super) fn placement(origin: Option<[u16; 2]>, client: [i32; 2], size: [i32; 2]) -> [i32; 2] {
+    let [w, h] = client;
+    let desired = origin.map_or([(w - size[0]) / 2, h - size[1] - h / 10], |pos| {
+        std::array::from_fn(|i| (f64::from(pos[i]) * f64::from(client[i]) / 65535.).round() as i32)
+    });
+    std::array::from_fn(|i| desired[i].clamp(0, (client[i] - size[i]).max(0)))
+}
+
+pub(super) fn anchor(point: [i32; 2], client: [i32; 2], size: [i32; 2]) -> [u16; 2] {
+    std::array::from_fn(|i| {
+        let px = point[i].clamp(0, (client[i] - size[i]).max(0));
+        (f64::from(px) * 65535. / f64::from(client[i].max(1))).round() as u16
+    })
+}
+
+#[test]
+fn drag_bounds_and_editor_anchor() {
+    let client = [1920, 1080];
+    let small = [480, 230];
+    let editor = [480, 687];
+    assert_eq!(placement(None, client, small), [720, 742]);
+    let p = Some(anchor([350, 220], client, small));
+    assert_eq!(placement(p, client, editor), [350, 220]);
+    assert_eq!(placement(p, [3840, 2160], editor), [700, 440]);
+    let edge = Some(anchor([4000, 1900], client, small));
+    assert_eq!(placement(edge, client, small), [1440, 850]);
+    assert_eq!(placement(edge, client, editor), [1440, 393]);
+    assert_eq!(placement(edge, [640, 360], [250, 324]), [390, 36]);
+    assert_eq!(anchor([-20, -400], client, editor), [0, 0]);
+}
+
 pub struct Inspection {
     pub editor: Option<crate::trade::editor::Editor>,
     pub selection: String,
