@@ -5,6 +5,9 @@ try {
     $metadata = cargo metadata --format-version 1 --locked --filter-platform $Platform | ConvertFrom-Json
     if ($LASTEXITCODE) {throw 'Cannot determine license inventory'}
     $version = ($metadata.packages | Where-Object name -eq exilechecker).version
+    if (!$version -or !(Get-Content -LiteralPath 'REVIEW.md' -First 1).StartsWith("# ExileChecker $version ")) {
+        throw 'Update REVIEW.md to match the ExileChecker package version'
+    }
     $exe = Get-Item -LiteralPath 'target/release/ExileChecker.exe'
     if ($exe.VersionInfo.ProductVersion -ne $version) {throw 'Version resource mismatch'}
     if ($exe.Length -ge 15MB) {throw 'Release exceeds the size target'}
@@ -50,8 +53,10 @@ try {
         $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
         "$digest  $(Split-Path -Leaf $file)"
     }
-    $hashes | Set-Content -LiteralPath "release/$stem.sha256" -Encoding ascii
+    # Keep checksums portable across Windows and Linux.
+    ($hashes -join "`n") + "`n" | Set-Content -LiteralPath "release/$stem.sha256" -Encoding ascii -NoNewline
     Get-Content -LiteralPath "release/$stem.sha256"
+    if ($env:GITHUB_OUTPUT) { "version=$version" >> $env:GITHUB_OUTPUT }
 } finally {
     Pop-Location
 }
