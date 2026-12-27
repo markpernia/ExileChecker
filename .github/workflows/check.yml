@@ -14,6 +14,14 @@ on:
 permissions:
   contents: read
 jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo install cargo-audit --version 0.23.0 --locked --debug
+      - run: cargo audit
   verify:
     runs-on: windows-latest
     outputs:
@@ -30,9 +38,15 @@ jobs:
           $rc.DirectoryName >> $env:GITHUB_PATH
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - run: ./scripts/build-release.ps1
-      - run: cargo install cargo-audit --version 0.23.0 --locked
-      - run: cargo audit
+      - name: Build with anonymous native source paths
+        run: |
+          # Rust's --remap-path-prefix does not cover __FILE__ in native dependencies.
+          $env:CC_x86_64_pc_windows_msvc = (Get-Command clang-cl.exe -ErrorAction Stop).Source
+          $env:CFLAGS_x86_64_pc_windows_msvc = (@($env:USERPROFILE, $PWD.Path) | ForEach-Object {
+            "/clang:-ffile-prefix-map=$_=/build"
+            "/clang:-ffile-prefix-map=$($_.Replace('\','/'))=/build"
+          }) -join ' '
+          ./scripts/build-release.ps1
       - id: package
         run: ./scripts/package.ps1
       - uses: actions/upload-artifact@v4
