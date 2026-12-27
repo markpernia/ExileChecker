@@ -1,5 +1,9 @@
 # ExileChecker
 
+[![Download latest Windows x64 ZIP](https://img.shields.io/badge/Download-Windows%20x64%20ZIP-237a46?style=for-the-badge)](https://github.com/markpernia/ExileChecker/releases/download/v1.2.0-dev.14.8/ExileChecker-1.2.0-dev.14.8-windows-x64.zip)
+
+[Release notes and SHA-256 checksums](https://github.com/markpernia/ExileChecker/releases) · Includes preview builds
+
 ExileChecker adds two overlays to Path of Exile 2. **Rune Assistant** compares Runeshape rewards beside each row. **Item Inspector** checks a copied item and helps you find comparable listings without leaving the game.
 
 **Windows x64 · Personal preview · English item text**

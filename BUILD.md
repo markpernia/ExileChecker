@@ -49,6 +49,9 @@ Windows CI workflow performs this check on pushes and pull requests.
 The workflow builds the selected commit, checks dependencies, verifies the
 Windows package and publishes the ZIP and SHA-256 file. GitHub displays the
 same notes included in the ZIP as `RELEASE_NOTES.md`.
+After publication, the workflow verifies the ZIP link and updates the download
+button in `README.md` on `main`. This includes prereleases. Keep the button's
+alt text intact so the workflow can locate it.
 It uses the repository's built-in token. Versions containing a prerelease
 suffix such as `-dev.14.7` become prereleases. Stable releases become Latest.
 Pushing a notes correction to `main` updates the current version's published

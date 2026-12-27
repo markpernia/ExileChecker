@@ -62,3 +62,21 @@ jobs:
           unzip -p "$zip" RELEASE_NOTES.md > RELEASE_NOTES.md
           grep -q '[^[:space:]]' RELEASE_NOTES.md || { echo "::error::Missing release notes"; exit 1; }
           gh release create "$tag" "${args[@]}" "$zip" "$sums" >> "$GITHUB_STEP_SUMMARY"
+      - name: Point the README download button at the published ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          zip="ExileChecker-$VERSION-windows-x64.zip"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$zip"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION" --jq '.assets[].browser_download_url' | grep -Fx "$url"
+          endpoint="repos/$GITHUB_REPOSITORY/contents/README.md"
+          gh api "$endpoint?ref=main" > current.json
+          jq -r .content current.json | base64 -d > README.md
+          sed -E "/^\\[!\\[Download latest Windows x64 ZIP\\]/s|\\]\\(https://github.com/[^)]+\\)|]($url)|" README.md > updated.md
+          grep -Fq "]($url)" updated.md
+          if ! cmp -s README.md updated.md; then
+            gh api --method PUT "$endpoint" -f branch=main -f sha="$(jq -r .sha current.json)" \
+              -f message="Link README to ExileChecker v$VERSION" -f content="$(base64 -w0 updated.md)" --silent
+          fi
