@@ -141,6 +141,7 @@ pub struct Advice {
     target: bool,
     matched: bool,
     value: Option<String>,
+    equivalents: String,
     future: Option<String>,
     below: bool,
 }
@@ -265,13 +266,14 @@ pub fn evaluate_at(
             missing.extend(std::iter::repeat_n(runes()[i].name, (n - have[i]) as usize));
         }
     }
-    let value = match exact.as_slice() {
-        [one] if !one.random && view.options.mode != Mode::Off => Some(
-            one.confirmed_price(view, time)
-                .map(|q| view.display(q))
-                .unwrap_or_else(|| "N/A".into()),
-        ),
-        _ => None,
+    let (value, equivalents) = match exact.as_slice() {
+        [one] if !one.random && view.options.mode != Mode::Off => {
+            match one.confirmed_price(view, time) {
+                Some(q) => (Some(view.display(q)), view.rune_equivalents(q)),
+                None => (Some("N/A".into()), String::new()),
+            }
+        }
+        _ => (None, String::new()),
     };
     let future = upgrades
         .first()
@@ -315,6 +317,7 @@ pub fn evaluate_at(
         target,
         matched,
         value,
+        equivalents,
         future,
         below,
     })
@@ -340,10 +343,14 @@ impl Advice {
             [one] => one.label.clone(),
             list => format!("{} possible rewards", list.len()),
         };
-        let reward = match &self.value {
+        let mut reward = match &self.value {
             Some(value) => format!("{reward}  ·  {value}{}", if self.below { " ↓" } else { "" }),
             None => reward,
         };
+        if !self.equivalents.is_empty() {
+            reward.push_str("  ");
+            reward.push_str(&self.equivalents);
+        }
         let mut lines = vec![format!(
             "{action}  ·  {reward}  ·  Danger {}/{}",
             self.danger, self.maximum
@@ -416,6 +423,7 @@ pub struct Pick {
     pub reward: String,
     pub hint: String,
     pub price: String,
+    pub equivalents: String,
     pub age: String,
     pub high: bool,
     pub danger: u16,
@@ -561,17 +569,12 @@ pub fn picks(
                 }
                 _ => String::new(),
             };
-            let price = q
-                .map(|v| view.display(v).trim_end_matches(" · stale").to_owned())
-                .unwrap_or_else(|| {
-                    if view.options.mode != Mode::Off
-                        && matches!(a.exact.as_slice(),[one] if !one.random)
-                    {
-                        "N/A".into()
-                    } else {
-                        String::new()
-                    }
-                });
+            let price = a
+                .value
+                .as_deref()
+                .unwrap_or_default()
+                .trim_end_matches(" · stale")
+                .to_owned();
             let high = view.options.highlight > 0
                 && fresh.is_some_and(|v| v.ex >= f64::from(view.options.highlight))
                 && !a.below;
@@ -585,6 +588,7 @@ pub fn picks(
                 danger: a.danger,
                 maximum: a.maximum,
                 hint: a.reason(),
+                equivalents: a.equivalents,
             })
         })
         .collect()

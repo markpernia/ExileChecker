@@ -3,7 +3,7 @@ mod details;
 mod panel;
 use crate::{
     game,
-    market::{self, Market, Mode, Unit},
+    market::{self, Currency, Market, Mode, Secondary, Unit},
     planner,
     settings::{Settings, Shortcut},
     updates::{self, Channel, Updates},
@@ -164,6 +164,21 @@ const UNITS: usize = 24;
 const FLOOR: usize = 28;
 const LEAGUE: usize = 40;
 const HIGHLIGHT: usize = 75;
+const CONVERSIONS: usize = 84;
+const SECONDARY: usize = 85;
+const DISPLAY_UNITS: [(Unit, &str); 4] = [
+    (Unit::Auto, "Automatic"),
+    (Unit::Exalted, "Exalted Orbs"),
+    (Unit::Divine, "Divine Orbs"),
+    (Unit::Chaos, "Chaos Orbs"),
+];
+const SECONDARY_UNITS: [(Secondary, &str); 5] = [
+    (Secondary::Auto, "Automatic"),
+    (Secondary::One(Currency::Exalted), "Exalted Orbs"),
+    (Secondary::One(Currency::Divine), "Divine Orbs"),
+    (Secondary::One(Currency::Chaos), "Chaos Orbs"),
+    (Secondary::Both, "Both other currencies"),
+];
 const FLOORS: [u32; 9] = [0, 1, 5, 10, 25, 50, 100, 250, 500];
 fn add(menu: HMENU, id: usize, checked: bool, title: &str) -> Option<()> {
     let flags = if checked { MF_CHECKED } else { MF_UNCHECKED };
@@ -210,15 +225,19 @@ fn market_menu(parent: HMENU, prices: &Market) -> Option<()> {
         )?;
     }
     let unit = submenu(menu, "Display currency")?;
-    for (i, (u, name)) in [
-        (Unit::Auto, "Automatic"),
-        (Unit::Exalted, "Exalted Orbs"),
-        (Unit::Divine, "Divine Orbs"),
-    ]
-    .iter()
-    .enumerate()
-    {
+    for (i, (u, name)) in DISPLAY_UNITS.iter().enumerate() {
         add(unit, UNITS + i, *u == opts.unit, name)?;
+    }
+    add(menu, CONVERSIONS, opts.show_conversions, "Show conversions")?;
+    let secondary = submenu(menu, "Secondary currency")?;
+    for (i, &(choice, name)) in SECONDARY_UNITS.iter().enumerate() {
+        add(secondary, SECONDARY + i, choice == opts.secondary, name)?;
+        if !opts.allows_secondary(choice) {
+            // SAFETY: this command was just appended to the owned submenu.
+            unsafe {
+                EnableMenuItem(secondary, (SECONDARY + i) as u32, MF_BYCOMMAND | MF_GRAYED);
+            }
+        }
     }
     let minimum = submenu(menu, "Minimum reward value")?;
     for (i, n) in FLOORS.iter().enumerate() {
@@ -243,17 +262,127 @@ fn market_menu(parent: HMENU, prices: &Market) -> Option<()> {
 fn market_change(prices: &Market, id: usize) -> Option<market::Options> {
     let mut o = prices.options.clone();
     match id {
+        id if id >= SECONDARY => {
+            let choice = SECONDARY_UNITS.get(id - SECONDARY)?.0;
+            if !o.allows_secondary(choice) {
+                return None;
+            }
+            o.secondary = choice;
+        }
+        CONVERSIONS => o.show_conversions = !o.show_conversions,
         id if id >= HIGHLIGHT => o.highlight = *FLOORS.get(id - HIGHLIGHT)?,
         LEAGUE => o.league = None,
         id if id > LEAGUE => o.league = Some(prices.leagues().get(id - LEAGUE - 1)?.clone()),
         id if id >= FLOOR => o.minimum = *FLOORS.get(id - FLOOR)?,
-        id if id >= UNITS => o.unit = *[Unit::Auto, Unit::Exalted, Unit::Divine].get(id - UNITS)?,
+        id if id >= UNITS => {
+            o.unit = DISPLAY_UNITS.get(id - UNITS)?.0;
+            if matches!(o.secondary, Secondary::One(c) if Some(c) == o.unit.fixed()) {
+                o.secondary = Secondary::Auto;
+            }
+        }
         id if id >= PRICING => {
             o.mode = *[Mode::Off, Mode::Cached, Mode::Online].get(id - PRICING)?
         }
         _ => return None,
     }
     Some(o)
+}
+
+#[test]
+fn currency_choices_survive_restart_and_load_legacy_preferences() {
+    let dir = std::env::temp_dir().join(format!("ec-currencies-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let file = dir.join("market.json");
+    std::fs::write(
+        &file,
+        r#"{"mode":"Cached","league":"Test","unit":"Divine","minimum":25,"highlight":250}"#,
+    )
+    .unwrap();
+    let mut m = Market::open(dir.clone());
+    assert_eq!(m.options.unit, Unit::Divine);
+    assert!(m.options.show_conversions);
+    assert_eq!(m.options.secondary, Secondary::Auto);
+    for (i, (unit, _)) in DISPLAY_UNITS.iter().enumerate() {
+        m.configure(market_change(&m, UNITS + i).unwrap()).unwrap();
+        for (j, (choice, _)) in SECONDARY_UNITS.iter().enumerate() {
+            let result = market_change(&m, SECONDARY + j);
+            if matches!(choice,Secondary::One(c) if Some(*c)==unit.fixed()) {
+                assert!(result.is_none());
+                continue;
+            }
+            m.configure(result.unwrap()).unwrap();
+            m.configure(market_change(&m, CONVERSIONS).unwrap())
+                .unwrap();
+            let mut reopened = Market::open(dir.clone());
+            assert!(!reopened.options.show_conversions);
+            assert!(market_change(&reopened, SECONDARY).is_none());
+            reopened
+                .configure(market_change(&reopened, CONVERSIONS).unwrap())
+                .unwrap();
+            m = Market::open(dir.clone());
+            assert_eq!(m.options.unit, *unit);
+            assert_eq!(m.options.secondary, *choice);
+            assert!(m.options.show_conversions);
+            assert_eq!(m.options.league.as_deref(), Some("Test"));
+            assert_eq!(
+                (m.options.mode, m.options.minimum, m.options.highlight),
+                (Mode::Cached, 25, 250)
+            );
+        }
+    }
+    m.options.secondary = Secondary::One(Currency::Exalted);
+    assert_eq!(
+        market_change(&m, UNITS + 1).unwrap().secondary,
+        Secondary::Auto
+    );
+    assert_eq!(market_change(&m, HIGHLIGHT + 8).unwrap().highlight, 500);
+    assert_eq!(market_change(&m, FLOOR).unwrap().minimum, 0);
+    assert!(market_change(&m, SECONDARY + SECONDARY_UNITS.len()).is_none());
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+#[ignore = "native Windows menu handles"]
+fn currency_menu_controls() {
+    let mut prices = Market::open(
+        std::env::temp_dir().join(format!("ec-menu-currencies-{}", std::process::id())),
+    );
+    prices.options.unit = Unit::Chaos;
+    prices.options.secondary = Secondary::Both;
+    for enabled in [true, false] {
+        prices.options.show_conversions = enabled;
+        // SAFETY: this test creates and owns the entire popup tree on one thread.
+        unsafe {
+            let root = CreatePopupMenu();
+            assert!(!root.is_null());
+            market_menu(root, &prices).unwrap();
+            let menu = GetSubMenu(root, 0);
+            let primary = GetSubMenu(menu, 6);
+            let secondary = GetSubMenu(menu, 8);
+            assert_eq!(GetMenuItemCount(primary), 4);
+            assert_eq!(GetMenuItemCount(secondary), 5);
+            assert_eq!(
+                GetMenuState(menu, CONVERSIONS as u32, MF_BYCOMMAND) & MF_CHECKED != 0,
+                enabled
+            );
+            for (i, (unit, _)) in DISPLAY_UNITS.iter().enumerate() {
+                let state = GetMenuState(primary, (UNITS + i) as u32, MF_BYCOMMAND);
+                assert_ne!(state, u32::MAX);
+                assert_eq!(state & MF_CHECKED != 0, *unit == Unit::Chaos);
+            }
+            for (i, (choice, _)) in SECONDARY_UNITS.iter().enumerate() {
+                let state = GetMenuState(secondary, (SECONDARY + i) as u32, MF_BYCOMMAND);
+                assert_ne!(state, u32::MAX);
+                assert_eq!(state & MF_CHECKED != 0, *choice == Secondary::Both);
+                assert_eq!(
+                    state & MF_GRAYED != 0,
+                    !enabled || *choice == Secondary::One(Currency::Chaos)
+                );
+            }
+            DestroyMenu(root);
+        }
+    }
 }
 fn targets_menu(parent: HMENU, prefs: &planner::Preferences) -> Option<()> {
     let menu = submenu(parent, &format!("Chase targets ({})", prefs.targets.len()))?;
@@ -786,9 +915,10 @@ pub fn run(settings: &mut Settings) -> io::Result<()> {
                         }
                         id if (PRICING..TARGET).contains(&id) => {
                             if let Some(options) = market_change(&prices, id) {
+                                let refresh = id < UNITS || (LEAGUE..HIGHLIGHT).contains(&id);
                                 if let Err(e) = prices.configure(options) {
                                     error(&e);
-                                } else {
+                                } else if refresh {
                                     prices.request(tray.0.hWnd as isize);
                                 }
                             }

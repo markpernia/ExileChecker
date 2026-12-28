@@ -96,6 +96,7 @@ struct Compact {
     reward: String,
     hint: String,
     price: String,
+    equivalents: String,
     age: String,
     danger: String,
     high: bool,
@@ -115,6 +116,7 @@ impl Compact {
             reward: tr(&p.reward),
             hint: tr(&p.hint),
             price: p.price.clone(),
+            equivalents: p.equivalents.clone(),
             age: tr(&p.age),
             high: p.high,
             danger: if ui.danger == 3 {
@@ -125,7 +127,7 @@ impl Compact {
         }
     }
     fn lines(&self) -> Vec<String> {
-        [
+        let mut lines = [
             [&self.tier, &self.reward, &self.price],
             [&self.danger, &self.hint, &self.age],
         ]
@@ -135,8 +137,12 @@ impl Compact {
                 .map(String::as_str)
                 .collect::<Vec<_>>()
                 .join("  ·  ")
-        })
-        .to_vec()
+        });
+        if !self.equivalents.is_empty() {
+            lines[0].push_str("  ");
+            lines[0].push_str(&self.equivalents);
+        }
+        lines.to_vec()
     }
     fn accent(&self) -> u32 {
         match self.tier.trim_start_matches("◆ ") {
@@ -993,7 +999,7 @@ fn card_preview() {
             17,
         ),
     ];
-    let marks: Vec<_> = rows
+    let mut marks: Vec<_> = rows
         .iter()
         .enumerate()
         .map(|(i, &(tier, reward, hint, price, age, danger))| {
@@ -1011,6 +1017,12 @@ fn card_preview() {
                     reward: reward.into(),
                     hint: hint.into(),
                     price: price.into(),
+                    equivalents: match i {
+                        0 => "≈ 1.06 Chaos · 0.0318 Div",
+                        1 => "≈ 0.0106 Div",
+                        _ => "",
+                    }
+                    .into(),
                     age: age.into(),
                     danger,
                     maximum: 20,
@@ -1037,6 +1049,14 @@ fn card_preview() {
         })
         .collect();
     preview(&marks, 516, 349, "cards");
+    // Same physical card size as a 1920 × 1080 game client.
+    for mark in &mut marks {
+        mark.label.right = 387;
+        mark.label.top = mark.label.top * 3 / 4;
+        mark.label.bottom = mark.label.bottom * 3 / 4;
+        mark.content_height = 39;
+    }
+    preview(&marks, 387, 262, "cards-1080");
 }
 #[cfg(test)]
 fn preview(marks: &[Mark], width: i32, height: i32, name: &str) {
@@ -1086,6 +1106,7 @@ pub(crate) fn example_card() -> Inspection {
     };
     let item=Lookup::from_item(&parse("Item Class: One Hand Maces\nRarity: Unique\nTrenchtimbre\nRuneforged Spiked Club\n--------\nItem Level: 80\n--------\nCorrupted").unwrap());
     let live = Snapshot {
+        league: "Conquerors of Wraeclast".into(),
         total: 442,
         offers: [3, 3, 3, 4, 4]
             .into_iter()
@@ -1107,7 +1128,40 @@ pub(crate) fn example_card() -> Inspection {
         ]
         .map(str::to_string),
     );
-    Inspection::new(&item, lines, Some("Conquerors of Wraeclast"), &live)
+    Inspection::new(
+        &item,
+        lines,
+        &crate::market::Market::example_market(),
+        &live,
+    )
+}
+#[test]
+fn seller_comparison_tracks_league_and_footer() {
+    use crate::{
+        input::Action,
+        item::parse,
+        market::{Lookup, Market},
+    };
+    let item=Lookup::from_item(&parse("Item Class: Wands\nRarity: Rare\nSample Wand\nWithered Wand\n--------\nItem Level: 80\n--------\n54% increased Damage over Time").unwrap());
+    let prices = Market::example_rates();
+    let mut live = example_card().live;
+    live.offers[1].unit = "Div".into();
+    let card = Inspection::new(&item, item.summary.to_vec(), &prices, &live);
+    assert!(card.asks.summary.is_some());
+    assert!(
+        card.fallback()
+            .iter()
+            .any(|line| line.contains("≈ 1500 Ex"))
+    );
+    assert_eq!(
+        card.button(80., card.height() - 15.),
+        Some(Action::Trade(false))
+    );
+    live.league = "Old league".into();
+    let switched = Inspection::new(&item, item.summary.to_vec(), &prices, &live);
+    assert!(switched.live.offers.is_empty());
+    assert!(switched.asks.summary.is_none());
+    assert_eq!(switched.rate_height(), 0.);
 }
 #[test]
 #[ignore = "render synthetic inspector cards offscreen"]
@@ -1120,8 +1174,17 @@ fn inspection_preview() {
     rare.rarity = Some(crate::item::Rarity::Rare);
     rare.live.cached = Some(16);
     rare.live.total = 10000;
-    rare.live.offers[3].unit = "Div".into();
-    rare.live.offers[4].unit = "Ex".into();
+    for (row, (value, unit)) in rare.live.offers.iter_mut().zip([
+        (10, "Chaos"),
+        (15, "Chaos"),
+        (250, "Ex"),
+        (1, "Div"),
+        (2, "Div"),
+    ]) {
+        row.amount = value.into();
+        row.unit = unit.into();
+    }
+    rare.asks = crate::market::Market::example_rates().seller_prices(&rare.live.offers);
     rare.broad = true;
     rare.market = vec!["Life ≥48 · Fire res ≥16 · Chaos res ≥12".into()];
     let mut stack = example_card();
@@ -1130,11 +1193,23 @@ fn inspection_preview() {
     stack.icon = "Greater Exalted Orb".into();
     stack.rarity = Some(crate::item::Rarity::Currency);
     stack.live = Default::default();
+    stack.asks = Default::default();
     stack.trade = false;
     stack.market = vec![
         "5.495 Ex each · 27.48 Ex total  ≈  0.0765 Div".into(),
         "9m ago · -2.5% pair".into(),
     ];
+    let mut both = example_card();
+    both.live = Default::default();
+    both.asks = Default::default();
+    both.market = vec![
+        "Uncorrupted reference  150 Ex  ≈  10 Chaos  ≈  0.3 Div".into(),
+        "3m ago · 15 listings".into(),
+    ];
+    let mut primary_only = example_card();
+    primary_only.live = Default::default();
+    primary_only.asks = Default::default();
+    primary_only.market = vec!["Estimate  10 Chaos".into(), "3m ago · 15 listings".into()];
     let mut editing = example_card();
     let mut draft = crate::trade::editor::sample();
     draft.click(340., 84., false);
@@ -1163,6 +1238,8 @@ fn inspection_preview() {
         ("unique", unique),
         ("rare", rare),
         ("stack", stack),
+        ("estimate-both", both),
+        ("estimate-primary", primary_only),
         ("editor", editing),
     ] {
         let (w, h) = c.size(1920, 1080, 96, 100);
@@ -1199,7 +1276,8 @@ fn inspection_scaling_and_samples() {
     card.broad = false;
     assert_eq!(card.button(150., foot), Some(Action::Hide));
     assert_eq!(card.icon, "Unique One Hand Mace");
-    assert_eq!(card.stats().unwrap(), ("3".into(), "3".into(), "Chaos"));
+    let prices = crate::market::Market::example_market();
+    assert_eq!(card.asks.summary.as_ref().unwrap().lowest, "3 Chaos");
     for (width, height, dpi, percent) in [
         (1280, 720, 144, 125),
         (1920, 1080, 96, 100),
@@ -1211,12 +1289,16 @@ fn inspection_scaling_and_samples() {
         assert!(w <= width && h <= height - height / 10);
     }
     card.live.offers.remove(0);
-    assert_eq!(card.stats().unwrap().1, "3.5");
+    card.asks = prices.seller_prices(&card.live.offers);
+    assert_eq!(card.asks.summary.as_ref().unwrap().median, "3.5 Chaos");
     card.live.offers[0].unit = "Ex".into();
-    assert!(card.stats().is_none());
+    card.asks = prices.seller_prices(&card.live.offers);
+    assert!(card.asks.summary.is_none());
     card.live.offers.truncate(1);
-    assert!(card.stats().is_none());
+    card.asks = prices.seller_prices(&card.live.offers);
+    assert!(card.asks.summary.is_none());
     card.live.offers.clear();
+    card.asks = prices.seller_prices(&card.live.offers);
     assert_eq!(card.height(), 188.); // Includes the 26px filter shortcut.
     card.editor = Some(crate::trade::editor::sample());
     for (width, height, dpi) in [(640, 360, 144), (1280, 720, 192), (1920, 1080, 96)] {

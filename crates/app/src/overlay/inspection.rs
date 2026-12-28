@@ -1,5 +1,10 @@
 //! Layout and presentation of a single manual item inspection.
-use crate::{input::Action, item::Rarity, market::Lookup, trade::live::Snapshot};
+use crate::{
+    input::Action,
+    item::Rarity,
+    market::{Lookup, Market, SellerPrices},
+    trade::live::Snapshot,
+};
 pub const WIDTH: f32 = 480.;
 pub const HEADER: f32 = 68.;
 pub const FOOTER: f32 = 34.;
@@ -54,6 +59,7 @@ pub struct Inspection {
     pub trade: bool,
     pub broad: bool,
     pub live: Snapshot,
+    pub asks: SellerPrices,
 }
 impl Inspection {
     pub fn button(&self, x: f32, y: f32) -> Option<Action> {
@@ -81,13 +87,14 @@ impl Inspection {
         }
         None
     }
-    pub fn new(
-        item: &Lookup,
-        mut lines: Vec<String>,
-        league: Option<&str>,
-        live: &Snapshot,
-    ) -> Self {
+    pub fn new(item: &Lookup, mut lines: Vec<String>, prices: &Market, live: &Snapshot) -> Self {
+        let league = prices.trade_league();
         let trade = item.trade.is_some() && league.is_some();
+        let live = if trade && (live.offers.is_empty() || Some(live.league.as_str()) == league) {
+            live.clone()
+        } else {
+            Snapshot::default()
+        };
         let rare = item.rarity == Rarity::Rare && item.trade.is_some();
         if trade {
             // The browser shortcut and league get dedicated positions.
@@ -135,11 +142,8 @@ impl Inspection {
             league,
             trade,
             broad: trade && item.trade.as_ref().is_some_and(|s| s.can_broaden()),
-            live: if trade {
-                live.clone()
-            } else {
-                Snapshot::default()
-            },
+            asks: prices.seller_prices(&live.offers),
+            live,
         }
     }
     pub fn notice([title, detail]: [String; 2]) -> Self {
@@ -156,6 +160,7 @@ impl Inspection {
             trade: false,
             broad: false,
             live: Snapshot::default(),
+            asks: Default::default(),
         }
     }
     pub fn fallback(&self) -> Vec<String> {
@@ -166,7 +171,22 @@ impl Inspection {
         }
         if !self.live.offers.is_empty() {
             out.push(self.caption());
-            out.extend(self.live.offers.iter().map(|o| o.to_string()));
+            if let Some(summary) = &self.asks.summary {
+                out.push(format!(
+                    "Lowest {} · Median {}",
+                    summary.lowest, summary.median
+                ));
+            }
+            for (i, offer) in self.live.offers.iter().enumerate() {
+                let mut row = offer.to_string();
+                if let Some(Some(value)) = self.asks.equivalents.get(i) {
+                    row.push_str(&format!(" ≈ {value}"))
+                }
+                out.push(row);
+            }
+            if !self.asks.note.is_empty() {
+                out.push(self.asks.note.clone());
+            }
         }
         if self.trade {
             out.push(
@@ -192,30 +212,15 @@ impl Inspection {
         }
         label
     }
-    // A statistic for this small, lowest-first sample only. Never average
-    // different currency units or mix in the poe.ninja reference price.
-    pub fn stats(&self) -> Option<(String, String, &str)> {
-        let rows = &self.live.offers;
-        let unit = rows.first()?.unit.as_str();
-        if rows.len() < 2 || rows.iter().any(|o| o.unit != unit) {
-            return None;
+    pub fn summary_height(&self) -> f32 {
+        match &self.asks.summary {
+            None => 0.,
+            Some(summary) if summary.other.iter().any(|s| !s.is_empty()) => SUMMARY + 16.,
+            Some(_) => SUMMARY,
         }
-        let mut values = rows
-            .iter()
-            .map(|o| o.amount.as_f64())
-            .collect::<Option<Vec<_>>>()?;
-        values.sort_by(f64::total_cmp);
-        let n = values.len();
-        let mid = (values[(n - 1) / 2] + values[n / 2]) / 2.;
-        let median = if mid < 0.0001 {
-            mid.to_string()
-        } else {
-            format!("{mid:.4}")
-                .trim_end_matches('0')
-                .trim_end_matches('.')
-                .into()
-        };
-        Some((values[0].to_string(), median, unit))
+    }
+    pub fn rate_height(&self) -> f32 {
+        if self.asks.note.is_empty() { 0. } else { 23. }
     }
     pub fn market_height(&self) -> f32 {
         match self.market.len() {
@@ -233,7 +238,8 @@ impl Inspection {
             + if self.trade { 26. } else { 0. }
             + self.market_height()
             + if n > 0 { TABLE + ROW * n as f32 } else { 0. }
-            + if self.stats().is_some() { SUMMARY } else { 0. }
+            + self.summary_height()
+            + self.rate_height()
             + if self.live.message.is_empty() {
                 0.
             } else {

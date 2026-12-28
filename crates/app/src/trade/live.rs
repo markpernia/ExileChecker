@@ -37,6 +37,7 @@ impl std::fmt::Display for Offer {
 }
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
+    pub league: String,
     pub total: usize,
     pub offers: Vec<Offer>,
     pub cached: Option<u64>,
@@ -248,6 +249,7 @@ impl Request {
             .map_err(|_| NETWORK)?;
         let rows: Results = read(response, pause)?;
         let mut snapshot = Snapshot {
+            league: self.league.clone(),
             total: found.total,
             ..Default::default()
         };

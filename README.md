@@ -60,11 +60,23 @@ Hold **Ctrl + Alt** and left-click the button that opens **Runeshape Combination
 
 Prices cover the **whole stack**. Five orbs worth 4 Exalted each show 20 Exalted. Automatic display switches to Divine Orbs at one Divine. A **~** marks a possible upgrade. Possible upgrades and stale prices do not compete for BEST.
 
+With **Show conversions** enabled, look below the main price for the approximate value of the same stack in your secondary currencies. The age beside the price tells you how recent it is. Stale prices and possible upgrades show only the main currency.
+
 - A **star** marks a reward you selected under **Chase targets**. You can target specific stack sizes.
 - A **gold edge** highlights high-value rewards, starting at 100 Exalted. A **↓** marks a reward below your minimum. Adjust both thresholds in **Market prices**.
 - A shared icon can represent multiple rewards. Check the names when two rewards share a rune combination. **N/A** means no quote is available.
 
 Closing the list, moving with W/A/S/D, scrolling or switching windows dismisses the cards. After scrolling, repeat the shortcut once the rows settle. Choose **Hide on Ctrl release** for hold-to-show behavior. Pinning keeps cards visible after you release Ctrl.
+
+## Currency preferences
+
+Open **Market prices** from the tray or Settings. Your choices are saved automatically.
+
+- **Display currency** sets the main price to Automatic, Exalted, Chaos or Divine. Reward thresholds stay in Exalted.
+- **Show conversions** controls the extra currency values for rune rewards, item estimates, seller asks and summaries. Turning it off keeps your secondary choice.
+- **Secondary currency** lets you choose Automatic, a different currency or **Both other currencies**. For example, choose Exalted and Both to see the estimate in Exalted with Chaos and Divine equivalents.
+
+If a Chaos rate is missing, ExileChecker uses the available Exalted and Divine rates. Your Chaos preference takes effect again when the rate returns. Stale estimates show only the main price. Seller listings keep the seller’s original asking currency.
 
 ## Check an item
 
@@ -74,7 +86,7 @@ Enable **Item Inspector** from the tray. Hover an item in your inventory or stas
 
 | Item | What you'll see |
 | --- | --- |
-| Stackable item | Unit price and stack total in Exalted and Divine Orbs. Totals use the unrounded price. |
+| Stackable item | Unit price and stack total in your display currency. Totals use the unrounded price. |
 | Identified unique | An estimate for the matching name, base and corruption state when available. **Uncorrupted reference** is a comparison for a corrupted item. Precursor tablets use base and rarity. |
 | Identified rare equipment | Filters for finding similar items on PoE 2 Trade. |
 
@@ -84,7 +96,11 @@ Enable **Item Inspector** from the tray. Hover an item in your inventory or stas
 
 Enable **Live asks** from the tray to see up to ten individual listings on a supported equipment check. **Instant buyout** is the default. Choose **All available** in the editor to include other listings.
 
-The match count can exceed the number of rows shown. **Lowest ask** and **Median** summarize the displayed sample when it has at least two listings, all in one currency. Several listings may belong to one seller. Times show when listings were indexed in UTC. **Cached** means a recent result was reused for up to 60 seconds. Asking prices can differ from completed sales.
+Each row keeps the seller’s original price. **Equivalent** shows an approximate value in your display currency when it differs. **Automatic** uses Divine if the sample median is at least one Divine and Exalted otherwise. The rate line shows the exchange rates and when they were updated.
+
+**Lowest ask** and **Median** summarize the visible rows only, with at least two listings. Mixed prices require fresh rates for every row. If a rate is missing or stale, you can still compare asks listed in a single currency. The market estimate is separate from the seller sample.
+
+The match count can exceed the number of rows shown. Several listings may belong to one seller. Times show when listings were indexed in UTC. **Cached** means a recent result was reused for up to 60 seconds. Asking prices can differ from completed sales.
 
 Click **Trade** to open the current comparison in your browser. **Base only** keeps the exact base, rarity, corruption, listing mode and unique name when applicable, but removes stat filters. A filtered rare wand search spans the Wand category, so switching to the exact base can also exclude other wand types.
 

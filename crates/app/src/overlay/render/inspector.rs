@@ -382,42 +382,51 @@ impl Painter {
                 )?;
                 y += 26.;
             }
-            if let Some((low, median, unit)) = c.stats() {
-                fill(3., y, 474., SUMMARY, 0x211f1a);
+            if let Some(stats) = &c.asks.summary {
+                let height = c.summary_height();
+                fill(3., y, 474., height, 0x211f1a);
                 rule(y);
-                fill(239., y + 9., 1., SUMMARY - 18., RULE);
-                for (x, label, amount, col) in [
-                    (18., "LOWEST ASK".to_string(), low, 0xabe3bb),
+                fill(239., y + 9., 1., height - 18., RULE);
+                for (x, label, amount, other, col) in [
+                    (
+                        18.,
+                        "LOWEST ASK".to_string(),
+                        &stats.lowest,
+                        &stats.other[0],
+                        0xabe3bb,
+                    ),
                     (
                         258.,
                         format!("MEDIAN OF {}", c.live.offers.len()),
-                        median,
+                        &stats.median,
+                        &stats.other[1],
                         LIGHT,
                     ),
                 ] {
                     text(&label, x, y + 3., 202., 19., 11.5, GOLD, true)?;
-                    let dx = if icon(currency(unit), x + 12., y + 36., 12.) {
+                    let dx = if icon(currency(&stats.unit), x + 12., y + 36., 12.) {
                         31.
                     } else {
                         0.
                     };
-                    text(
-                        &format!("{amount} {unit}"),
-                        x + dx,
-                        y + 19.,
-                        204. - dx,
-                        31.,
-                        21.,
-                        col,
-                        true,
-                    )?;
+                    text(amount, x + dx, y + 19., 204. - dx, 31., 21., col, true)?;
+                    if !other.is_empty() {
+                        text(other, x, y + 47., 211., 20., 13., MUTED, false)?;
+                    }
                 }
-                y += SUMMARY;
+                y += height;
             }
             if !c.live.offers.is_empty() {
                 rule(y);
-                text("SELLER ASKS", 17., y, 100., TABLE, 11.5, GOLD, true)?;
-                text(&c.caption(), 119., y, 200., TABLE, 12.5, MUTED, false)?;
+                let converted = c.asks.equivalents.iter().any(Option::is_some);
+                if converted {
+                    text("ASKS", 17., y, 45., TABLE, 11.5, GOLD, true)?;
+                    text(&c.caption(), 64., y, 158., TABLE, 11., MUTED, false)?;
+                    text("EQUIVALENT", 225., y, 110., TABLE, 11.5, GOLD, true)?;
+                } else {
+                    text("SELLER ASKS", 17., y, 100., TABLE, 11.5, GOLD, true)?;
+                    text(&c.caption(), 119., y, 200., TABLE, 12.5, MUTED, false)?;
+                }
                 text("INDEXED  /  UTC", 337., y, 128., TABLE, 11.5, GOLD, true)?;
                 y += TABLE;
                 for (i, offer) in c.live.offers.iter().enumerate() {
@@ -430,12 +439,15 @@ impl Painter {
                         &format!("{} {}", offer.amount, offer.unit),
                         73.,
                         y,
-                        246.,
+                        if converted { 148. } else { 246. },
                         ROW,
                         15.,
                         LIGHT,
                         true,
                     )?;
+                    if let Some(Some(value)) = c.asks.equivalents.get(i) {
+                        text(&format!("≈ {value}"), 225., y, 110., ROW, 13., MUTED, false)?;
+                    }
                     text(
                         if offer.indexed.is_empty() {
                             "—"
@@ -453,6 +465,20 @@ impl Painter {
                     y += ROW;
                 }
             }
+            if !c.asks.note.is_empty() {
+                rule(y);
+                text(
+                    &c.asks.note,
+                    17.,
+                    y,
+                    448.,
+                    c.rate_height(),
+                    13.,
+                    MUTED,
+                    false,
+                )?;
+                y += c.rate_height();
+            }
             if !c.live.message.is_empty() {
                 rule(y);
                 let mut msg = c.live.message.clone();
@@ -466,31 +492,58 @@ impl Painter {
                 rule(y);
                 let h = c.market_height();
                 let top = if c.market.len() > 1 { 35. } else { h };
-                if let Some((price, other)) = main.split_once("  ≈  ") {
-                    let (label, total) =
-                        if let Some(v) = price.strip_prefix("Uncorrupted reference  ") {
-                            ("Uncorrupted ref.".to_owned(), v)
-                        } else if let Some(v) = price.strip_prefix("Estimate  ") {
-                            ("Market estimate".to_owned(), v)
-                        } else if let Some((each, v)) = price.split_once(" · ") {
-                            (each.to_owned(), v)
-                        } else {
-                            ("Estimate".into(), price)
-                        };
-                    text(&label, 17., y + 2., 140., top, 14., GOLD, false)?;
+                let mut values = main.split("  ≈  ");
+                let price = values.next().unwrap_or_default();
+                let estimate = if let Some(total) = price.strip_prefix("Uncorrupted reference  ") {
+                    Some(("Uncorrupted ref.", total))
+                } else if let Some(total) = price.strip_prefix("Estimate  ") {
+                    Some(("Market estimate", total))
+                } else {
+                    price
+                        .split_once(" · ")
+                        .filter(|(label, _)| label.ends_with(" each"))
+                };
+                if let Some((label, total)) = estimate {
+                    text(label, 17., y + 2., 140., top, 14., GOLD, false)?;
                     let unit = total.split_whitespace().nth(1).unwrap_or_default();
                     icon(currency(unit), 173., y + top / 2. + 2., 11.);
-                    text(total, 191., y + 2., 144., top, 17., LIGHT, true)?;
+                    let other = values.next();
                     text(
-                        &format!("≈ {other}"),
-                        342.,
+                        total,
+                        191.,
                         y + 2.,
-                        123.,
+                        if other.is_some() { 144. } else { 274. },
                         top,
-                        15.,
-                        MUTED,
-                        false,
+                        17.,
+                        LIGHT,
+                        true,
                     )?;
+                    if let Some(first) = other {
+                        if let Some(second) = values.next() {
+                            text(&format!("≈ {first}"), 342., y, 123., 16., 13., MUTED, false)?;
+                            text(
+                                &format!("≈ {second}"),
+                                342.,
+                                y + 16.,
+                                123.,
+                                16.,
+                                13.,
+                                MUTED,
+                                false,
+                            )?;
+                        } else {
+                            text(
+                                &format!("≈ {first}"),
+                                342.,
+                                y + 2.,
+                                123.,
+                                top,
+                                15.,
+                                MUTED,
+                                false,
+                            )?;
+                        }
+                    }
                 } else {
                     text(main, 17., y, 446., top, 15., LIGHT, false)?;
                 }

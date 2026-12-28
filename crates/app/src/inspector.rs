@@ -110,7 +110,7 @@ impl Inspector {
         let mut card = Inspection::new(
             item,
             prices.item_lines(item, crate::market::now()),
-            prices.trade_league(),
+            prices,
             &self.live.snapshot,
         );
         card.editor = self.editor.clone();
@@ -221,6 +221,9 @@ impl Inspector {
         Some(match result {
             Ok(item) => {
                 let lines = prices.inspect(tray as isize, &item);
+                if live {
+                    prices.request_ask_rates(tray as isize, &item);
+                }
                 if live
                     && let Some(search) = &item.trade
                     && let Some(league) = prices.trade_league()
@@ -230,8 +233,7 @@ impl Inspector {
                         SetTimer(tray, HIDE, 18000, None);
                     }
                 }
-                let panel =
-                    Inspection::new(&item, lines, prices.trade_league(), &self.live.snapshot);
+                let panel = Inspection::new(&item, lines, prices, &self.live.snapshot);
                 self.current = Some(item);
                 panel
             }

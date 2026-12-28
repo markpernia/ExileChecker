@@ -259,10 +259,13 @@ impl Painter {
             let a = l + 12. * unit;
             let left = l + 94. * unit;
             let end = right - 10. * unit;
+            let converted = !c.equivalents.is_empty();
             let split = if c.price.is_empty() {
                 end
             } else if c.price == "N/A" {
                 end - 52. * unit
+            } else if converted {
+                end - 154. * unit
             } else {
                 end - 109. * unit
             };
@@ -331,6 +334,8 @@ impl Painter {
                     && !self.icon(
                         if c.price.ends_with("div") {
                             "Divine Orb"
+                        } else if c.price.ends_with("chaos") {
+                            "Chaos Orb"
                         } else {
                             "Exalted Orb"
                         },
@@ -348,21 +353,34 @@ impl Painter {
                 } else {
                     0xf2e5ce
                 };
+                let price_end = if converted { end - 37. * unit } else { end };
                 self.text(
                     &c.price,
                     rect(
                         split + if c.price == "N/A" { 6. } else { 31. } * unit,
                         y - 12. * unit,
-                        end,
+                        price_end,
                         y + 12. * unit,
                     ),
                     font,
                     ink,
                     true,
                 )?;
+                let age_rect = if converted {
+                    self.text(
+                        &c.equivalents,
+                        rect(split + 4. * unit, mid, end, b - 2. * unit),
+                        small,
+                        0xd8c6a6,
+                        false,
+                    )?;
+                    rect(price_end + 3. * unit, y - 12. * unit, end, y + 12. * unit)
+                } else {
+                    rect(split + 31. * unit, mid, end, b - 2. * unit)
+                };
                 self.text(
                     &c.age,
-                    rect(split + 31. * unit, mid, end, b - 2. * unit),
+                    age_rect,
                     small,
                     if old { 0xff9975 } else { 0xb9ac96 },
                     false,

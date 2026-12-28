@@ -26,6 +26,8 @@ try {
     Copy-Item -LiteralPath $notes -Destination "$dir/RELEASE_NOTES.md"
     # Keep full-resolution gameplay screenshots on GitHub, outside the portable ZIP.
     $guide = Get-Content -LiteralPath 'README.md' -Raw -Encoding utf8
+    # The source button still targets the previous version until publication.
+    $guide = $guide -replace 'releases/download/v[\w.-]+/ExileChecker-[\w.-]+-windows-x64\.zip', "releases/download/v$version/ExileChecker-$version-windows-x64.zip"
     $guide.Replace('(docs/previews/', '(https://raw.githubusercontent.com/markpernia/ExileChecker/main/docs/previews/') |
         Set-Content -LiteralPath "$dir/README.md" -Encoding utf8 -NoNewline
     New-Item -ItemType Directory -Path "$dir/icons" | Out-Null

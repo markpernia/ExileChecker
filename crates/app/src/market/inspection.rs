@@ -72,16 +72,7 @@ pub(super) fn parse_stash(body: &[u8]) -> Result<Entry> {
     if raw.lines.len() > 8192 || raw.core.rates.len() > 256 || raw.core.primary.is_empty() {
         return Err("Invalid stash fields");
     }
-    let rate = if raw.core.primary == "divine" {
-        1.
-    } else {
-        raw.core
-            .rates
-            .get("divine")
-            .copied()
-            .filter(|v| valid_rate(*v))
-            .ok_or("Missing Divine rate")?
-    };
+    let rate = raw.core.rate("divine").ok_or("Missing Divine rate")?;
     let mut entry = Entry::default();
     let valid = |s: &str| !s.is_empty() && s.len() <= 180 && !s.chars().any(char::is_control);
     for mut line in raw.lines {
@@ -301,7 +292,7 @@ impl Entry {
     }
 }
 
-fn amount(value: f64, unit: &str) -> String {
+pub(super) fn amount(value: f64, unit: &str) -> String {
     let n = if value < 0.0001 {
         "<0.0001".to_owned()
     } else {
@@ -320,6 +311,14 @@ fn amount(value: f64, unit: &str) -> String {
     format!("{n} {unit}")
 }
 impl Market {
+    pub fn request_ask_rates(&mut self, hwnd: isize, item: &Lookup) {
+        // Rare items have no direct market estimate. Their seller comparison
+        // still needs the selected league's Currency overview.
+        if item.key.is_err() && item.trade.is_some() && self.trade_league().is_some() {
+            self.request_for(hwnd, vec!["Currency"]);
+        }
+    }
+
     pub fn trade_league(&self) -> Option<&str> {
         let league = self.cache.selected(&self.options)?;
         (self.options.mode == Mode::Online && self.leagues().iter().any(|id| id == league))
@@ -379,14 +378,12 @@ impl Market {
             return lines;
         }
         let league = self.cache.selected(&self.options).unwrap_or("");
-        let data = self.cache.data.get(league);
-        let currency = data.and_then(|d| d.get("Currency"));
-        let entry = data.and_then(|d| d.get(key.kind));
-        let current = self.cache.index.leagues.iter().any(|l| l == league);
-        let available = currency
-            .zip(entry)
-            .filter(|(c, e)| valid_rate(c.div_ex) && e.stamp > 0);
-        let Some((currency, entry)) = available else {
+        let available = self
+            .cache
+            .market_data(&self.options, time)
+            .and_then(|(data, rates)| data.get(key.kind).map(|entry| (rates, entry)))
+            .filter(|(_, entry)| entry.stamp > 0);
+        let Some((rates, entry)) = available else {
             lines.push(
                 if self.worker.is_some() {
                     "Loading market prices…"
@@ -399,44 +396,41 @@ impl Market {
             );
             return lines;
         };
-        let stale = !current
-            || !entry.fresh(time)
-            || !currency.fresh(time)
-            || !self.cache.index.fresh(time);
-        let Some(est) = entry
-            .estimate(key)
-            .filter(|e| valid_rate(e.div) && valid_rate(e.div * currency.div_ex))
-        else {
-            lines.push(if stale && self.worker.is_some() {
+        let estimate = entry.estimate(key).and_then(|est| {
+            let each = rates.quote(est.div, entry)?;
+            let total = each.stack(key.qty, time)?;
+            valid_rate(each.ex).then_some((est, each, total))
+        });
+        let Some((est, each, stack)) = estimate else {
+            lines.push(if rates.stale_for(entry) && self.worker.is_some() {
                 "Refreshing market prices…".into()
             } else {
                 format!("No matching quote · {league}")
             });
             return lines;
         };
-        let div = est.div * key.qty as f64;
-        let ex = div * currency.div_ex;
-        let use_div =
-            self.options.unit == Unit::Divine || (self.options.unit == Unit::Auto && div >= 1.);
-        let (unit, total, other) = if use_div {
-            (amount(est.div, "Div"), amount(div, "Div"), amount(ex, "Ex"))
-        } else {
-            (
-                amount(est.div * currency.div_ex, "Ex"),
-                amount(ex, "Ex"),
-                amount(div, "Div"),
+        let primary = self.options.primary(stack);
+        let format_price = |q: Quote| {
+            amount(
+                q.value(primary).expect("available currency"),
+                primary.label(),
             )
         };
-        let price = if est.uncorrupted_reference {
+        let total = format_price(stack);
+        let mut price = if est.uncorrupted_reference {
             format!("Uncorrupted reference  {total}")
         } else if key.qty > 1 {
-            format!("{unit} each · {total} total")
+            format!("{} each · {total} total", format_price(each))
         } else {
             format!("Estimate  {total}")
         };
-        lines.push(format!("{price}  ≈  {other}"));
-        let age = time.saturating_sub(entry.stamp.min(currency.stamp)) / 60;
-        let mut info = vec![if stale {
+        for (unit, value) in self.options.conversions(stack) {
+            price.push_str("  ≈  ");
+            price.push_str(&amount(value, unit.label()));
+        }
+        lines.push(price);
+        let age = time.saturating_sub(stack.stamp) / 60;
+        let mut info = vec![if stack.stale {
             "STALE".into()
         } else {
             format!("{age}m ago")
@@ -488,6 +482,175 @@ mod tests {
             .or_default()
             .insert("Currency".into(), entry);
         m
+    }
+    #[test]
+    fn currency_preferences_agree_across_all_three_price_displays() {
+        use crate::trade::live::Offer;
+        let mut m = market();
+        let item = currency();
+        let offers = [(12.34, "Ex"), (0.0617, "Div")].map(|(value, unit)| Offer {
+            amount: serde_json::Number::from_f64(value).unwrap(),
+            unit: unit.into(),
+            indexed: String::new(),
+        });
+        let units = [Unit::Auto, Unit::Exalted, Unit::Chaos, Unit::Divine];
+        let choices = [
+            Secondary::Auto,
+            Secondary::Both,
+            Secondary::One(Currency::Exalted),
+            Secondary::One(Currency::Divine),
+            Secondary::One(Currency::Chaos),
+        ];
+        let t = m.cache.index.stamp;
+        for chaos in [false, true] {
+            let prices = &mut m
+                .cache
+                .data
+                .get_mut("Test")
+                .unwrap()
+                .get_mut("Currency")
+                .unwrap()
+                .prices;
+            prices.insert("Greater Exalted Orb".into(), 0.01234);
+            if chaos {
+                prices.insert("Chaos Orb".into(), 0.05);
+            }
+            for unit in units {
+                m.options.unit = unit;
+                let expected = match unit {
+                    Unit::Chaos if chaos => "1.234 Chaos",
+                    Unit::Divine => "0.0617 Div",
+                    _ => "12.34 Ex",
+                };
+                for secondary in choices {
+                    m.options.secondary = secondary;
+                    for enabled in [false, true] {
+                        m.options.show_conversions = enabled;
+                        let view = m.view();
+                        let q = view.quote("Greater Exalted Orb", 5, t).unwrap();
+                        let price = &m.item_lines(&item, t)[2];
+                        let mut parts = price.split("  ≈  ");
+                        assert!(
+                            parts
+                                .next()
+                                .unwrap()
+                                .ends_with(&format!("· {expected} total"))
+                        );
+                        assert_eq!(view.display(q), expected.to_ascii_lowercase());
+                        let summary = m.seller_prices(&offers).summary.unwrap();
+                        assert_eq!(summary.lowest, format!("≈ {expected}"));
+                        assert_eq!(summary.median, summary.lowest);
+                        let extra: Vec<_> = parts.collect();
+                        let count = if !enabled {
+                            0
+                        } else if chaos && secondary == Secondary::Both {
+                            2
+                        } else {
+                            1
+                        };
+                        assert_eq!(extra.len(), count);
+                        assert!(!extra.contains(&expected));
+                        assert!(
+                            extra
+                                .iter()
+                                .all(|v| ["1.234 Chaos", "12.34 Ex", "0.0617 Div"].contains(v))
+                        );
+                        let line = if enabled {
+                            format!("≈ {}", extra.join(" · "))
+                        } else {
+                            String::new()
+                        };
+                        assert_eq!(view.rune_equivalents(q), line);
+                        for other in summary.other {
+                            assert_eq!(other.replace("  ·  ", " · "), line);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(m.worker.is_none());
+    }
+
+    #[test]
+    fn stale_estimates_hide_equivalents_until_refresh() {
+        let mut m = market();
+        let item = currency();
+        let t = m.cache.index.stamp;
+        m.options.secondary = Secondary::Both;
+        let fresh = m.item_lines(&item, t);
+        assert!(fresh[2].contains('≈'));
+        for when in [t - 1, t + HOUR] {
+            let lines = m.item_lines(&item, when);
+            assert!(lines[3].starts_with("STALE"));
+            assert!(!lines[2].contains('≈'));
+            let view = View::new(&m.options, &m.cache, t);
+            let q = view.quote("Greater Exalted Orb", 5, when).unwrap();
+            assert!(q.stale && view.rune_equivalents(q).is_empty());
+        }
+        assert_eq!(m.item_lines(&item, t), fresh);
+    }
+
+    #[test]
+    fn existing_estimate_respects_currency_preferences() {
+        let mut m = market();
+        let item = currency();
+        m.options.unit = Unit::Chaos;
+        m.options.secondary = Secondary::Both;
+        // No Chaos price yet. Keep the saved choice and use the automatic pair.
+        assert_eq!(
+            m.inspect(0, &item)[2],
+            "10 Ex each · 50 Ex total  ≈  0.25 Div"
+        );
+        m.cache
+            .data
+            .get_mut("Test")
+            .unwrap()
+            .get_mut("Currency")
+            .unwrap()
+            .prices
+            .insert("Chaos Orb".into(), 0.05);
+        assert_eq!(
+            m.inspect(0, &item)[2],
+            "1 Chaos each · 5 Chaos total  ≈  50 Ex  ≈  0.25 Div"
+        );
+        m.options.unit = Unit::Exalted;
+        m.options.secondary = Secondary::One(Currency::Chaos);
+        assert_eq!(
+            m.inspect(0, &item)[2],
+            "10 Ex each · 50 Ex total  ≈  5 Chaos"
+        );
+        m.options.show_conversions = false;
+        assert_eq!(m.inspect(0, &item)[2], "10 Ex each · 50 Ex total");
+        m.options.unit = Unit::Chaos;
+        let view = m.view();
+        assert_eq!(
+            view.display(view.quote("Greater Exalted Orb", 5, now()).unwrap()),
+            "5 chaos"
+        );
+        assert!(m.worker.is_none());
+    }
+
+    #[test]
+    fn automatic_currency_uses_stack_total_and_avoids_duplicate_equivalents() {
+        let mut m = market();
+        let item = currency();
+        m.options.secondary = Secondary::One(Currency::Exalted);
+        assert_eq!(
+            m.inspect(0, &item)[2],
+            "10 Ex each · 50 Ex total  ≈  0.25 Div"
+        );
+        m.cache
+            .data
+            .get_mut("Test")
+            .unwrap()
+            .get_mut("Currency")
+            .unwrap()
+            .prices
+            .insert("Greater Exalted Orb".into(), 0.2);
+        assert_eq!(
+            m.inspect(0, &item)[2],
+            "0.2 Div each · 1 Div total  ≈  200 Ex"
+        );
     }
     #[test]
     fn stack_estimate_and_cache_modes() {
