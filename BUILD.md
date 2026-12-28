@@ -36,6 +36,19 @@ Windows CI workflow performs this check on pushes and pull requests.
 
 ## Publishing a Windows release
 
+Release runs require Microsoft Defender with real-time protection, archive
+scanning and definitions at most one day old. Before uploading the package,
+the Windows job checks the staged executable, staging folder and final ZIP.
+It checks the hashes before and after scanning and requires matching scan
+completion events. A detection or an unverified scan blocks signing. Inspect
+Protection history and the Defender Operational log if this step fails.
+
+To repeat the check locally, use the exact staging directory created by
+`scripts/package.ps1` for the package under review. For example, with
+`$staging` set to that directory, run
+`./scripts/scan-release.ps1 -Staging $staging -Version 1.3.2`.
+Local packaging alone does not run this check.
+
 Configure the release environment under [Update verification](#update-verification)
 before the first signed release. Missing or mismatched keys stop publication.
 

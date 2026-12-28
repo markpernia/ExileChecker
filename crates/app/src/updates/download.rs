@@ -131,6 +131,36 @@ fn running(cancel: &AtomicBool) -> Result<()> {
     }
 }
 
+fn disk_error(error: std::io::Error) -> &'static str {
+    use windows_sys::Win32::Foundation::{ERROR_VIRUS_DELETED, ERROR_VIRUS_INFECTED};
+    match error.raw_os_error().map(|code| code as u32) {
+        Some(ERROR_VIRUS_INFECTED | ERROR_VIRUS_DELETED) => {
+            "Security software blocked the update. Check protection history."
+        }
+        _ => DISK,
+    }
+}
+
+// A download may be quarantined when the writer closes. Verify the actual
+// staged file before reporting it ready, even if the transfer hash matched.
+fn verify_saved(path: &std::path::Path, expected: &[u8], cancel: &AtomicBool) -> Result<()> {
+    let mut file = File::open(path).map_err(disk_error)?.take(MAX_BYTES + 1);
+    let mut digest = Context::new(&SHA256);
+    let mut buf = [0; 32768];
+    loop {
+        running(cancel)?;
+        let n = file.read(&mut buf).map_err(disk_error)?;
+        if n == 0 {
+            break;
+        }
+        digest.update(&buf[..n]);
+    }
+    if digest.finish().as_ref() != expected {
+        return Err("Saved package changed. Download blocked.");
+    }
+    Ok(())
+}
+
 impl Package {
     fn target(&self) -> PathBuf {
         self.dir.join(format!("v{}", self.version))
@@ -174,28 +204,28 @@ impl Package {
         let signature = small(fetch(&format!("{base}{stem}.sha256.sig"))?, 64)?;
         let expected = authenticate(key, &manifest, &signature, &zip)?;
         running(cancel)?;
-        fs::create_dir_all(&self.dir).map_err(|_| DISK)?;
+        fs::create_dir_all(&self.dir).map_err(disk_error)?;
         if self
             .dir
             .symlink_metadata()
-            .map_err(|_| DISK)?
+            .map_err(disk_error)?
             .file_attributes()
             & 0x400
             != 0
         {
             return Err("Update directory cannot be a link.");
         }
-        if target.try_exists().map_err(|_| DISK)? {
+        if target.try_exists().map_err(disk_error)? {
             return Err("A download already exists for this version.");
         }
         let path = self
             .dir
             .join(format!(".v{}-{}.part", self.version, std::process::id()));
-        fs::create_dir(&path).map_err(|_| DISK)?;
+        fs::create_dir(&path).map_err(disk_error)?;
         let stage = Staging(path);
         running(cancel)?;
         let mut reader = fetch(&format!("{base}{zip}"))?;
-        let mut out = File::create_new(stage.0.join("package.zip")).map_err(|_| DISK)?;
+        let mut out = File::create_new(stage.0.join("package.zip")).map_err(disk_error)?;
         let mut digest = Context::new(&SHA256);
         let mut buf = [0u8; 32768];
         let mut total = 0;
@@ -214,7 +244,7 @@ impl Package {
             if prefix.len() < 4 {
                 prefix.extend_from_slice(&buf[..n.min(4 - prefix.len())]);
             }
-            out.write_all(&buf[..n]).map_err(|_| DISK)?;
+            out.write_all(&buf[..n]).map_err(disk_error)?;
             digest.update(&buf[..n]);
             if total * 100 / self.bytes != percent {
                 percent = total * 100 / self.bytes;
@@ -227,8 +257,8 @@ impl Package {
         if prefix != b"PK\x03\x04" {
             return Err("Expected a Windows ZIP package.");
         }
-        let actual = digest
-            .finish()
+        let transferred = digest.finish();
+        let actual = transferred
             .as_ref()
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -236,16 +266,17 @@ impl Package {
         if actual != expected {
             return Err("Package checksum mismatch. Download blocked.");
         }
-        out.sync_all().map_err(|_| DISK)?;
+        out.sync_all().map_err(disk_error)?;
         drop(out);
+        verify_saved(&stage.0.join("package.zip"), transferred.as_ref(), cancel)?;
         for (file, data) in [("manifest.sha256", manifest), ("manifest.sig", signature)] {
-            let mut f = File::create_new(stage.0.join(file)).map_err(|_| DISK)?;
+            let mut f = File::create_new(stage.0.join(file)).map_err(disk_error)?;
             f.write_all(&data)
                 .and_then(|_| f.sync_all())
-                .map_err(|_| DISK)?;
+                .map_err(disk_error)?;
         }
         running(cancel)?;
-        fs::rename(&stage.0, target).map_err(|_| DISK)?;
+        fs::rename(&stage.0, target).map_err(disk_error)?;
         Ok(())
     }
 
@@ -331,6 +362,24 @@ mod tests {
         ));
         fs::create_dir(&dir).unwrap();
         Package::new(Version::new(9999, 0, 1), len, dir).unwrap()
+    }
+
+    #[test]
+    fn blocked_or_changed_download_is_not_ready() {
+        for code in [225, 226] {
+            assert!(disk_error(std::io::Error::from_raw_os_error(code)).contains("blocked"));
+        }
+        assert_eq!(disk_error(std::io::Error::from_raw_os_error(5)), DISK);
+        let pkg = package("changed", 4);
+        let path = pkg.dir.join("package.zip");
+        let cancel = AtomicBool::new(false);
+        let hash = digest(&SHA256, b"good");
+        assert!(verify_saved(&path, hash.as_ref(), &cancel).is_err());
+        fs::write(&path, b"oops").unwrap();
+        assert!(verify_saved(&path, hash.as_ref(), &cancel).is_err());
+        fs::write(&path, b"good").unwrap();
+        verify_saved(&path, hash.as_ref(), &cancel).unwrap();
+        fs::remove_dir_all(pkg.dir).unwrap();
     }
 
     fn fixture(zip: &[u8]) -> (Vec<u8>, Vec<u8>, Vec<u8>) {

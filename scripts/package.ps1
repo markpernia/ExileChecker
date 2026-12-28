@@ -67,7 +67,10 @@ try {
     # Keep checksums portable across Windows and Linux.
     ($hashes -join "`n") + "`n" | Set-Content -LiteralPath "release/$stem.sha256" -Encoding ascii -NoNewline
     Get-Content -LiteralPath "release/$stem.sha256"
-    if ($env:GITHUB_OUTPUT) { "version=$version" >> $env:GITHUB_OUTPUT }
+    if ($env:GITHUB_OUTPUT) {
+        "version=$version" >> $env:GITHUB_OUTPUT
+        "staging=$($dir.FullName)" >> $env:GITHUB_OUTPUT
+    }
 } finally {
     Pop-Location
 }
