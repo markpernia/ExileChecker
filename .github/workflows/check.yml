@@ -33,6 +33,28 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo fmt --check
+      - name: Prepare Defender on the temporary release runner
+        if: inputs.release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $service = Get-Service WinDefend
+          if ($service.StartType -eq 'Disabled') { Set-Service WinDefend -StartupType Automatic }
+          if ($service.Status -ne 'Running') { Start-Service WinDefend }
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableArchiveScanning $false
+          $status = Get-MpComputerStatus
+          if (!$status.AntivirusSignatureVersion -or $status.AntivirusSignatureAge -gt 1) {
+            Update-MpSignature
+          }
+          foreach ($attempt in 1..15) {
+            $status = Get-MpComputerStatus
+            if ($status.AntivirusEnabled -and $status.RealTimeProtectionEnabled -and
+                (Get-MpPreference).DisableArchiveScanning -eq $false) { break }
+            Start-Sleep -Seconds 2
+          }
+          $status | Format-List AMRunningMode,AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureVersion,AntivirusSignatureAge
+          Get-MpPreference | Format-List DisableArchiveScanning,DisableRealtimeMonitoring
+          if (!$status.AntivirusEnabled -or !$status.RealTimeProtectionEnabled -or
+              (Get-MpPreference).DisableArchiveScanning -ne $false) { throw 'Defender is unavailable' }
       - name: Install the same Windows toolchain used for local packages
         run: |
           rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal --component clippy
@@ -54,7 +76,6 @@ jobs:
           VERSION: ${{ steps.package.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ((Get-MpComputerStatus).AntivirusSignatureAge -gt 1) { Update-MpSignature }
           ./scripts/scan-release.ps1 -Staging $env:STAGING -Version $env:VERSION
       - uses: actions/upload-artifact@v4
         if: inputs.release
