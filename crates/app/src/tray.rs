@@ -785,6 +785,7 @@ impl Drop for Tray {
 
 pub fn run(settings: &mut Settings) -> io::Result<()> {
     game::dpi();
+    let _capture_runtime = crate::capture::CaptureRuntime::new().map_err(io::Error::other)?;
     let tray = Tray::create()?;
     let mut app = crate::app::App::new(tray.0.hWnd, settings)?;
     let mut prices = Market::open(settings.dir.clone());

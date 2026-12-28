@@ -20,10 +20,32 @@ use windows::{
     Win32::{
         Foundation::{E_FAIL, HWND},
         Graphics::{Direct3D::*, Direct3D11::*, Dxgi::IDXGIDevice},
-        System::WinRT::{Direct3D11::*, Graphics::Capture::IGraphicsCaptureItemInterop, *},
+        System::{
+            Com::{CO_MTA_USAGE_COOKIE, CoDecrementMTAUsage, CoIncrementMTAUsage},
+            WinRT::{Direct3D11::*, Graphics::Capture::IGraphicsCaptureItemInterop, *},
+        },
     },
     core::{ComInterface, Error, Result, factory},
 };
+
+// windows-rs caches agile WinRT factories across capture workers. Keep the
+// process MTA alive between scans even when the last worker retires. This
+// holds no device, frame pool, OCR engine or window reference.
+pub(crate) struct CaptureRuntime(CO_MTA_USAGE_COOKIE);
+impl CaptureRuntime {
+    pub(crate) fn new() -> Result<Self> {
+        // SAFETY: Each successful increment has one matching decrement below.
+        unsafe { CoIncrementMTAUsage().map(Self) }
+    }
+}
+impl Drop for CaptureRuntime {
+    fn drop(&mut self) {
+        // SAFETY: This guard owns the cookie for its entire lifetime.
+        unsafe {
+            let _ = CoDecrementMTAUsage(self.0);
+        }
+    }
+}
 
 struct Apartment;
 impl Drop for Apartment {
@@ -34,6 +56,23 @@ impl Drop for Apartment {
 
 fn failed() -> Error {
     Error::from(E_FAIL)
+}
+
+#[test]
+#[ignore = "requires Windows Graphics Capture and a hardware D3D device"]
+fn repeated_capture_worker_restart() {
+    let _runtime = CaptureRuntime::new().unwrap();
+    // Exercise both an idle/focus retirement and a retry on the same thread.
+    // No window or screenshot is needed to reproduce a factory lifetime bug.
+    for _ in 0..12 {
+        std::thread::spawn(|| {
+            for _ in 0..2 {
+                drop(Graphics::new().expect("initialize capture worker"));
+            }
+        })
+        .join()
+        .unwrap();
+    }
 }
 
 // Worker-local state. Keep the device warm while the game is focused.

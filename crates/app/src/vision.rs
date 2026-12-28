@@ -60,13 +60,36 @@ impl Image<'_> {
         if !band(y) {
             return None;
         }
-        let mut top = y;
-        let mut end = y + 1;
-        while top > 0 && y - top < span / 5 && band(top - 1) {
-            top -= 1;
-        }
-        while end < self.height && end - y < span / 5 && band(end) {
-            end += 1;
+        // On long recipes, the bottom rules of the rune boxes and the
+        // text divider can both interrupt the band. Bridge only thin seams
+        // inside a wrapped row, never the full gap between rewards (~1.6%).
+        let extent = |gap: usize| {
+            let mut top = y;
+            let mut end = y + 1;
+            for v in (y.saturating_sub(span / 5)..y).rev() {
+                if top - v > gap + 1 {
+                    break;
+                }
+                if band(v) {
+                    top = v;
+                }
+            }
+            for v in y + 1..self.height.min(y + span / 5 + 1) {
+                if v - end > gap {
+                    break;
+                }
+                if band(v) {
+                    end = v + 1;
+                }
+            }
+            (top, end)
+        };
+        let (mut top, mut end) = extent(0);
+        if (end - top) * 10 <= span {
+            let (start, bottom) = extent(span / 100);
+            if (6 * (bottom - start)..=8 * (bottom - start)).contains(&span) {
+                (top, end) = (start, bottom);
+            }
         }
         let h = end - top;
         if top == 0 || end == self.height || h < 14 || !(6 * h..=16 * h).contains(&span) {
@@ -97,6 +120,7 @@ impl Image<'_> {
         };
         let x = edge(true);
         let width = edge(false) + 1 - x;
+
         if !((11 * h..=14 * h).contains(&width) || (6 * h..=7 * h).contains(&width))
             || x == 0
             || x + width >= self.width
@@ -123,6 +147,7 @@ impl Image<'_> {
             return None;
         }
         let coverage = |y| (12..49).filter(|i| self.dim(x + width * i / 50, y)).count();
+
         if coverage(top + h / 4) < 24
             || coverage(top + 3 * h / 4) < 24
             || coverage(top.saturating_sub(h / 10)) > 16
@@ -177,6 +202,7 @@ impl Image<'_> {
             .sum::<usize>();
 
         // Wrapping depends on available space and label length, not quantity.
+
         (row.slots >= 2 && (2..=100).contains(&text)).then_some(row)
     }
 
@@ -211,6 +237,7 @@ impl Image<'_> {
                     x += 2;
                 }
                 let span = last + 1 - left;
+
                 if span < 180 || span < self.height / 4 || span > self.height || count * 3 < span {
                     continue;
                 }
@@ -408,6 +435,13 @@ fn group(rows: &[Row]) -> Option<Panel> {
 mod tests {
     use super::*;
     fn synthetic_panel(layout: &[(usize, bool)], dark_seam: bool) -> Panel {
+        synthetic_panel_with_slots(layout, dark_seam, 6)
+    }
+    fn synthetic_panel_with_slots(
+        layout: &[(usize, bool)],
+        dark_seam: bool,
+        slots: usize,
+    ) -> Panel {
         let mut data = vec![0; 800 * 800 * 4];
         let mut paint = |x: usize, y: usize, w: usize, h: usize, color: [u8; 4]| {
             for v in y..y + h {
@@ -426,9 +460,9 @@ mod tests {
             };
             paint(68, y, 654, h, paper);
             if dark_seam && wrapped {
-                paint(68, y + 51, 654, 3, [111, 134, 152, 255]);
+                paint(68, y + 51, 654, 3, [65, 75, 92, 255]);
             }
-            for slot in 0..if wrapped { 6 } else { 4 } {
+            for slot in 0..if wrapped { slots } else { 4 } {
                 let x = 68 + slot * 654 / 12;
                 paint(x + 13, y + 15, 13, 16, [0; 4]);
                 paint(x + 47, y + 2, 3, 48, [0; 4]);
@@ -449,12 +483,12 @@ mod tests {
     }
     #[test]
     fn two_wrapped_rewards_without_single_line_anchor() {
-        let panel = synthetic_panel(&[(203, true), (311, true)], true);
+        let panel = synthetic_panel_with_slots(&[(203, true), (311, true)], true, 8);
         assert_eq!(panel.rows.len(), 2);
         for (row, y) in panel.rows.iter().zip([203, 311]) {
             assert_eq!(
                 (row.y, row.height, row.glyph_height(), row.slots),
-                (y, 98, 52, 6)
+                (y, 98, 52, 8)
             );
         }
     }
