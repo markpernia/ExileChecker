@@ -1,13 +1,9 @@
-name: Clean up release artifacts
+name: Clean up Actions
 on:
   workflow_run:
-    workflows: ['Release ExileChecker']
+    workflows: ['Windows checks', 'Release ExileChecker', 'Update published release notes']
     types: [completed]
   workflow_dispatch:
-  # Sweep existing artifacts when this workflow is installed or updated.
-  push:
-    branches: [main]
-    paths: ['.github/workflows/cleanup.yml']
 
 permissions:
   actions: write
@@ -48,3 +44,49 @@ jobs:
             bytes=$((bytes + size))
           done < candidates.tsv
           echo "Removed $count temporary release artifacts ($bytes bytes)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the newest successful run of each project workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          import json
+          import os
+          import subprocess
+
+          api = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs"
+          current = int(os.environ["GITHUB_RUN_ID"])
+          paths = {f".github/workflows/{name}.yml" for name in
+                   ("check", "release", "release-notes", "cleanup")}
+
+          # Snapshot all pages before deleting. Run numbers are per workflow
+          # and do not change when an older run is retried.
+          pages = json.loads(subprocess.check_output(
+              ["gh", "api", "--paginate", "--slurp", f"{api}?per_page=100"]))
+          runs = {run["id"]: run for page in pages for run in page["workflow_runs"]
+                  if run["path"] in paths}
+          newest = {}
+          for run in runs.values():
+              if run["status"] == "completed" and run["conclusion"] == "success":
+                  key = run["workflow_id"]
+                  newest[key] = max(newest.get(key, 0), run["run_number"])
+
+          # This is the last step. Retire our predecessor last so any error
+          # cleaning another workflow leaves the previous cleanup success.
+          own = runs[current]
+          if own["path"] != ".github/workflows/cleanup.yml":
+              raise RuntimeError("Unexpected cleanup workflow")
+          key = own["workflow_id"]
+          newest[key] = max(newest.get(key, 0), own["run_number"])
+          old = [run for run in runs.values()
+                 if run["id"] != current and run["status"] == "completed"
+                 and run["run_number"] < newest.get(run["workflow_id"], 0)]
+          old.sort(key=lambda run: (run["workflow_id"] == key, run["run_number"]))
+
+          for run in old:
+              url = f"{api}/{int(run['id'])}"
+              # Skip a run that began a new attempt since the snapshot.
+              live = json.loads(subprocess.check_output(["gh", "api", url]))
+              if live["status"] != "completed" or live["run_attempt"] != run["run_attempt"]:
+                  continue
+              print(f"Removing {run['path']} run {run['run_number']} ({run['id']})")
+              subprocess.run(["gh", "api", "--method", "DELETE", url, "--silent"], check=True)

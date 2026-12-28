@@ -63,18 +63,22 @@ description only. Existing downloads and tags stay unchanged.
 For a failed tag build, retry the original workflow run. If a fix requires
 a new commit, use a new version.
 
-## Actions storage
+## Actions storage and run history
 
-Branch and pull request checks do not upload packages. After a successful
-release, **Clean up release artifacts** removes the temporary `windows-x64`
-and `update-signature` artifacts from successful release runs. It also runs
-when the cleanup workflow changes on main. To retry cleanup, choose
-**Actions → Clean up release artifacts → Run workflow** on main.
+Branch and pull request checks do not upload packages. **Clean up Actions**
+runs after successful Windows checks, releases and release note updates.
+It removes temporary `windows-x64` and `update-signature` artifacts from
+successful releases. To run it manually, choose **Actions → Clean up Actions
+→ Run workflow** on main.
 
-Both uploads expire after one day if cleanup does not run. Failed runs keep
-their artifacts until expiry. If a retry needs expired artifacts, rerun all
-jobs so the build generates fresh files. Published release assets, tags and
-workflow logs are separate and remain available.
+Cleanup keeps the latest successful run per workflow across all branches.
+It deletes older completed runs including their logs and artifacts. Active
+runs and newer failures remain available until a later success replaces
+them. The cleanup job retires its own previous run last. Published release
+assets and tags are separate and remain available.
+
+Both temporary uploads expire after one day even if cleanup does not run.
+If a retry needs expired artifacts, rerun all jobs to generate fresh files.
 
 ## Reproducing the screenshot and desktop checks
 
