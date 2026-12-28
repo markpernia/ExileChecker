@@ -1,6 +1,6 @@
 # ExileChecker
 
-[![Download latest Windows x64 ZIP](https://img.shields.io/badge/Download-Windows%20x64%20ZIP-237a46?style=for-the-badge)](https://github.com/markpernia/ExileChecker/releases/download/v1.3.0/ExileChecker-1.3.0-windows-x64.zip)
+[![Download latest Windows x64 ZIP](https://img.shields.io/badge/Download-Windows%20x64%20ZIP-237a46?style=for-the-badge)](https://github.com/markpernia/ExileChecker/releases/download/v1.3.1/ExileChecker-1.3.1-windows-x64.zip)
 
 [Release notes and SHA-256 checksums](https://github.com/markpernia/ExileChecker/releases)
 
