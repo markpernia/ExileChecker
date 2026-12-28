@@ -59,7 +59,7 @@ jobs:
           name: update-signature
           path: package/ExileChecker-${{ needs.build.outputs.version }}.sha256.sig
           if-no-files-found: error
-          retention-days: 2
+          retention-days: 1
 
   publish:
     needs: [build, sign]

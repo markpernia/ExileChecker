@@ -60,12 +60,23 @@ It uses the repository's built-in token. Versions containing a prerelease
 suffix such as `-dev.15.6` become prereleases. Stable releases become Latest.
 Pushing a notes correction to `main` updates the current version's published
 description only. Existing downloads and tags stay unchanged.
-For a failed tag build, retry the
-original workflow run. If a fix requires a new commit, use a new version.
+For a failed tag build, retry the original workflow run. If a fix requires
+a new commit, use a new version.
 
+## Actions storage
 
+Branch and pull request checks do not upload packages. After a successful
+release, **Clean up release artifacts** removes the temporary `windows-x64`
+and `update-signature` artifacts from successful release runs. It also runs
+when the cleanup workflow changes on main. To retry cleanup, choose
+**Actions → Clean up release artifacts → Run workflow** on main.
 
-### Reproducing the screenshot and desktop checks
+Both uploads expire after one day if cleanup does not run. Failed runs keep
+their artifacts until expiry. If a retry needs expired artifacts, rerun all
+jobs so the build generates fresh files. Published release assets, tags and
+workflow logs are separate and remain available.
+
+## Reproducing the screenshot and desktop checks
 
 Run ./scripts/fixtures.ps1 to prepare the four public reference screenshots
 from [PathOfExpedition2](https://github.com/iulicafarafrica/PathOfExpedition2/tree/main/docs/screenshots).

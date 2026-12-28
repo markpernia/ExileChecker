@@ -55,4 +55,4 @@ jobs:
             release/ExileChecker-${{ steps.package.outputs.version }}-windows-x64.zip
             release/ExileChecker-${{ steps.package.outputs.version }}.sha256
           if-no-files-found: error
-          retention-days: 2
+          retention-days: 1
